@@ -87,4 +87,20 @@ describe("validateExerciseAddition", () => {
       validateExerciseAddition(existing, exercise("chest-3", "Chest")),
     ).toEqual({ allowed: true });
   });
+
+  it("never applies the primary muscle limit to exercises with no target area set", () => {
+    const unspecified = (id: string): ExerciseDefinition => ({
+      ...exercise(id, "Core"),
+      primaryMuscleGroup: undefined,
+    });
+    const existing = [
+      unspecified("custom-1"),
+      unspecified("custom-2"),
+      unspecified("custom-3"),
+    ];
+
+    expect(
+      validateExerciseAddition(existing, unspecified("custom-4")),
+    ).toEqual({ allowed: true });
+  });
 });

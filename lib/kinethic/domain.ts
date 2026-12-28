@@ -10,8 +10,18 @@ export const weekdays = [
 
 export type DayKey = (typeof weekdays)[number];
 export type Id = string;
-export type TrackingType = "weight_reps" | "reps" | "duration";
+export type TrackingType = "weight_reps" | "reps" | "duration" | "other";
 export type Sex = "female" | "male";
+export type WeightUnit = "lb" | "kg";
+export type HeightUnit = "ftin" | "cm";
+
+const LB_PER_KG = 2.2046226218;
+const CM_PER_IN = 2.54;
+export const lbToKg = (lb: number) => lb / LB_PER_KG;
+export const kgToLb = (kg: number) => kg * LB_PER_KG;
+export const inToCm = (inches: number) => inches * CM_PER_IN;
+export const cmToIn = (cm: number) => cm / CM_PER_IN;
+export const roundTo1 = (value: number) => Math.round(value * 10) / 10;
 
 export const muscleGroupOptions = [
   "Chest",
@@ -39,8 +49,8 @@ export const equipmentOptions = [
 
 export type Equipment = (typeof equipmentOptions)[number];
 
-export const getExerciseKey = (name: string, equipment: Equipment): string =>
-  `${name.trim().toLocaleLowerCase()}::${equipment.toLocaleLowerCase()}`;
+export const getExerciseKey = (name: string, equipment?: Equipment): string =>
+  `${name.trim().toLocaleLowerCase()}::${(equipment ?? "unspecified").toLocaleLowerCase()}`;
 
 export const cleanName = (name: string) => name.trim().replace(/\s+/g, " ");
 export const nameKey = (name: string) => cleanName(name).toLocaleLowerCase();
@@ -52,7 +62,9 @@ export type Profile = {
   birthDate?: string;
   sex?: Sex;
   weightLb?: number;
+  weightUnit?: WeightUnit;
   heightIn?: number;
+  heightUnit?: HeightUnit;
   activeSplitId: Id | null;
   createdAt: string;
   updatedAt: string;
@@ -98,11 +110,13 @@ export type Workout = {
 export type ExerciseDefinition = {
   id: Id;
   name: string;
-  primaryMuscleGroup: MuscleGroup;
+  aliases?: string[];
+  primaryMuscleGroup?: MuscleGroup;
   secondaryMuscleGroups: MuscleGroup[];
-  equipment: Equipment;
+  equipment?: Equipment;
   source: "builtin" | "custom";
   trackingType: TrackingType;
+  instructions?: string;
 };
 
 export type SessionSet = {
@@ -111,6 +125,7 @@ export type SessionSet = {
   actualReps?: number;
   completedAt?: string;
   actualDurationSeconds?: number;
+  actualNote?: string;
 };
 
 export type SessionExercise = {
@@ -221,31 +236,23 @@ export function parseProfileDetails(
   birthDate: string,
   sex: Sex | "",
   weight: string,
-  feet: string,
-  inches: string,
+  weightUnit: WeightUnit,
+  heightIn: string,
 ) {
   const age = ageFromBirthDate(birthDate);
   if (birthDate && (age === null || age < 13 || age > 120))
-    return "Enter a birthdate for age 13–120 or leave it blank.";
-  const weightLb = Number(weight);
+    return "Enter a valid birthdate for age 13–120 or leave it blank.";
+  const weightInput = Number(weight);
+  const weightLb = weightUnit === "kg" ? kgToLb(weightInput) : weightInput;
   if (weight && !(weightLb >= 33 && weightLb <= 1400))
-    return "Enter a weight between 33 and 1,400 lb or leave it blank.";
-  const ft = Number(feet);
-  const extra = Number(inches);
-  if (
-    (feet || inches) &&
-    (!Number.isInteger(ft) ||
-      ft < 1 ||
-      ft > 8 ||
-      !Number.isInteger(extra) ||
-      extra < 0 ||
-      extra > 11)
-  )
-    return "Enter a height in feet (1–8) and inches (0–11) or clear both fields.";
+    return "Enter a weight between 33–1,400 lb (15–635 kg) or leave it blank.";
+  const height = Number(heightIn);
+  if (heightIn && !(height >= 12 && height <= 96))
+    return "Enter a height between 1–8 ft (30–244 cm) or leave it blank.";
   return {
     birthDate: birthDate || undefined,
     sex: sex || undefined,
-    weightLb: weight ? weightLb : undefined,
-    heightIn: feet ? ft * 12 + extra : undefined,
+    weightLb: weight ? roundTo1(weightLb) : undefined,
+    heightIn: heightIn ? roundTo1(height) : undefined,
   };
 }

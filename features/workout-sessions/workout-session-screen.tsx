@@ -43,6 +43,10 @@ type WorkoutSessionScreenProps = {
 };
 
 function targetText(exercise: SessionExercise) {
+  if (exercise.trackingType === "other") {
+    return "Free-text log";
+  }
+
   if (exercise.trackingType === "duration") {
     return `${exercise.sets.length} × ${exercise.targetDurationSeconds ?? 0}s`;
   }

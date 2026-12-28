@@ -38,6 +38,9 @@ const formatDuration = (session: WorkoutSession) => {
 };
 
 const formatTarget = (exercise: SessionExercise) => {
+  if (exercise.trackingType === "other") {
+    return "Free-text log";
+  }
   if (exercise.trackingType === "duration") {
     return exercise.targetDurationSeconds
       ? `${exercise.targetDurationSeconds}s target`
@@ -56,6 +59,9 @@ const formatTarget = (exercise: SessionExercise) => {
 const formatSet = (exercise: SessionExercise, setIndex: number) => {
   const set = exercise.sets[setIndex];
   if (!set.completedAt) return "Not completed";
+  if (exercise.trackingType === "other") {
+    return set.actualNote?.trim() || "Logged";
+  }
   if (exercise.trackingType === "duration") {
     return `${set.actualDurationSeconds ?? 0}s`;
   }

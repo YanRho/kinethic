@@ -34,6 +34,7 @@ import {
 } from "@/lib/kinethic/domain";
 import { useKinEthicData } from "@/lib/kinethic/hooks";
 import { newWorkoutExercise, repository } from "@/lib/kinethic/repository";
+import { trackingTypeOptions as trackingTypeMeta } from "@/lib/kinethic/exercise-defaults";
 import { ExercisePicker } from "@/features/exercises/exercise-picker";
 import {
   Select,
@@ -119,11 +120,11 @@ const numberOptions = (
     return { value, label: format(value) };
   });
 
-const trackingTypeOptions: WheelPickerOption<TrackingType>[] = [
-  { value: "weight_reps", label: "Weight and reps" },
-  { value: "reps", label: "Reps only" },
-  { value: "duration", label: "Duration" },
-];
+const trackingTypeOptions: WheelPickerOption<TrackingType>[] =
+  trackingTypeMeta.map((option) => ({
+    value: option.value,
+    label: `${option.label} (${option.description})`,
+  }));
 const initialTrackingTypeOptions: WheelPickerOption<TrackingType | "">[] = [
   { value: "", label: "Choose tracking type" },
   ...trackingTypeOptions,
@@ -515,10 +516,11 @@ export function WorkoutEditor({
       </PageShell>
     );
 
-  const addExercises = (exercises: ExerciseDefinition[]) => {
-    const newItems = exercises.map((exercise) =>
-      newWorkoutExercise(exercise.id, exercise.trackingType),
-    );
+  const addExercises = (exercises: ExerciseDefinition[], notes?: string) => {
+    const newItems = exercises.map((exercise) => ({
+      ...newWorkoutExercise(exercise.id, exercise.trackingType),
+      ...(notes ? { notes } : {}),
+    }));
 
     setItems((current) => [...current, ...newItems]);
   };
@@ -536,6 +538,7 @@ export function WorkoutEditor({
 
     update(index, {
       trackingType,
+      sets: trackingType === "other" ? 1 : item.sets,
       durationSeconds:
         trackingType === "duration"
           ? previousTrackingType === "duration"
@@ -647,11 +650,13 @@ export function WorkoutEditor({
               const repSummary =
                 trackingType === undefined
                   ? "Choose a tracking type"
-                  : trackingType === "duration"
-                    ? `${item.durationSeconds ?? 0}s`
-                    : reps.kind === "exact"
-                      ? `${reps.reps} reps`
-                      : `${reps.min}–${reps.max} reps`;
+                  : trackingType === "other"
+                    ? "Free-text log"
+                    : trackingType === "duration"
+                      ? `${item.durationSeconds ?? 0}s`
+                      : reps.kind === "exact"
+                        ? `${reps.reps} reps`
+                        : `${reps.min}–${reps.max} reps`;
               return (
                 <Surface
                   key={item.id}
@@ -737,8 +742,9 @@ export function WorkoutEditor({
                           {exercise?.name ?? "Unavailable exercise"}
                         </span>
                         <span className="mt-1 block break-words text-xs text-slate-400">
-                          {item.sets} sets · {repSummary} · {item.restSeconds}s
-                          rest
+                          {trackingType === "other"
+                            ? repSummary
+                            : `${item.sets} sets · ${repSummary} · ${item.restSeconds}s rest`}
                           {item.weight !== undefined
                             ? ` · ${item.weight} ${item.weightUnit ?? "lb"}`
                             : ""}
@@ -794,16 +800,19 @@ export function WorkoutEditor({
                                 <SelectValue placeholder="Choose tracking type" />
                               </SelectTrigger>
                               <SelectContent>
-                                <SelectItem value="weight_reps">
-                                  Weight and reps
-                                </SelectItem>
-                                <SelectItem value="reps">Reps only</SelectItem>
-                                <SelectItem value="duration">Duration</SelectItem>
+                                {trackingTypeMeta.map((option) => (
+                                  <SelectItem
+                                    key={option.value}
+                                    value={option.value}
+                                  >
+                                    {option.label} ({option.description})
+                                  </SelectItem>
+                                ))}
                               </SelectContent>
                             </Select>
                           </AdaptiveWheelControl>
                         </label>
-                        {trackingType && (
+                        {trackingType && trackingType !== "other" && (
                           <div className="col-span-2 grid grid-cols-2 gap-3 animate-in fade-in-0 slide-in-from-bottom-2 duration-300">
                             <label className="field">
                               <span>Sets</span>
@@ -1107,6 +1116,12 @@ export function WorkoutEditor({
                         <p className="mt-4 text-sm leading-6 text-slate-400">
                           Choose how this exercise should be tracked to
                           configure its targets.
+                        </p>
+                      )}
+                      {trackingType === "other" && (
+                        <p className="mt-4 text-sm leading-6 text-slate-400">
+                          Logged as a free-text entry during your workout —
+                          no sets or rest timer needed.
                         </p>
                       )}
                       {trackingType && (

@@ -27,8 +27,9 @@ export type ExerciseAdditionValidation =
 export function countPrimaryMuscles(exercises: ExerciseDefinition[]) {
   return exercises.reduce<Partial<Record<MuscleGroup, number>>>(
     (counts, exercise) => {
-      counts[exercise.primaryMuscleGroup] =
-        (counts[exercise.primaryMuscleGroup] ?? 0) + 1;
+      const primaryMuscleGroup = exercise.primaryMuscleGroup;
+      if (!primaryMuscleGroup) return counts;
+      counts[primaryMuscleGroup] = (counts[primaryMuscleGroup] ?? 0) + 1;
       return counts;
     },
     {},
@@ -56,14 +57,17 @@ export function validateExerciseAddition(
     };
   }
 
-  const primaryCount =
-    countPrimaryMuscles(currentExercises)[candidate.primaryMuscleGroup] ?? 0;
-  if (primaryCount >= MAX_EXERCISES_PER_PRIMARY_MUSCLE) {
-    return {
-      allowed: false,
-      code: "primary_muscle_limit",
-      message: `This workout already has 3 ${muscleFocusLabel[candidate.primaryMuscleGroup]}-focused exercises. Remove one before adding another.`,
-    };
+  if (candidate.primaryMuscleGroup) {
+    const primaryMuscleGroup = candidate.primaryMuscleGroup;
+    const primaryCount =
+      countPrimaryMuscles(currentExercises)[primaryMuscleGroup] ?? 0;
+    if (primaryCount >= MAX_EXERCISES_PER_PRIMARY_MUSCLE) {
+      return {
+        allowed: false,
+        code: "primary_muscle_limit",
+        message: `This workout already has 3 ${muscleFocusLabel[primaryMuscleGroup]}-focused exercises. Remove one before adding another.`,
+      };
+    }
   }
 
   return { allowed: true };

@@ -6,7 +6,7 @@ import {
   SessionSet,
   TrackingType,
 } from "@/lib/kinethic/domain";
-import { ActionButton, AppInput } from "@/components/kinethic-ui";
+import { ActionButton, AppInput, AppTextarea } from "@/components/kinethic-ui";
 
 export type ExerciseLoggerProps = {
   exercise: SessionExercise;
@@ -213,6 +213,33 @@ function DurationLogger(props: ExerciseLoggerProps) {
   );
 }
 
+function OtherLogger(props: ExerciseLoggerProps) {
+  return (
+    <SetContainer
+      {...props}
+      isValid={(set) => Boolean(set.actualNote?.trim())}
+    >
+      {(set, inputsDisabled) => (
+        <label className="field text-xs sm:col-span-2 sm:text-sm">
+          <span>What did you do?</span>
+          <AppTextarea
+            className="mt-1.5 sm:mt-2"
+            rows={3}
+            disabled={inputsDisabled}
+            value={set.actualNote ?? ""}
+            onChange={(event) =>
+              props.onUpdateSet(set.setNumber, {
+                actualNote: event.target.value,
+              })
+            }
+            placeholder="e.g. Ran 2 miles in 18 minutes"
+          />
+        </label>
+      )}
+    </SetContainer>
+  );
+}
+
 const loggerByTrackingType: Record<
   TrackingType,
   React.ComponentType<ExerciseLoggerProps>
@@ -220,6 +247,7 @@ const loggerByTrackingType: Record<
   weight_reps: WeightRepsLogger,
   reps: RepsLogger,
   duration: DurationLogger,
+  other: OtherLogger,
 };
 
 export function ExerciseLogger(props: ExerciseLoggerProps) {

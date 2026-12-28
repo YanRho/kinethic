@@ -16,33 +16,17 @@ import { ProfileBadge, getProfileThemeStyle } from "@/app/_components/ui";
 import { ProfileThemeProvider } from "@/components/profile-theme-context";
 import { useKinEthicData, useKinEthicHydrated } from "@/lib/kinethic/hooks";
 import { repository } from "@/lib/kinethic/repository";
-import { Sex, parseProfileDetails } from "@/lib/kinethic/domain";
+import {
+  HeightUnit,
+  Sex,
+  WeightUnit,
+  parseProfileDetails,
+} from "@/lib/kinethic/domain";
 import { ActionButton, AppInput } from "@/components/kinethic-ui";
-import {
-  ResponsiveDoubleWheelField,
-  ResponsiveTripleWheelField,
-  ResponsiveWheelField,
-} from "@/components/responsive-wheel-picker";
-import {
-  birthDateParts,
-  birthDateFromParts,
-  birthYearWheelOptions,
-  dayWheelOptions,
-  feetWheelOptions,
-  formatBirthDate,
-  inchesWheelOptions,
-  includeCurrentWheelValue,
-  initialSexWheelOptions,
-  initialWeightWheelOptions,
-  monthWheelOptions,
-} from "@/lib/kinethic/profile-wheel-options";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { WeightInput } from "@/components/weight-input";
+import { HeightInput } from "@/components/height-input";
+import { BirthdateInput } from "@/components/birthdate-input";
+import { SexInput } from "@/components/sex-input";
 
 const accents = [
   "from-cyan-300 via-blue-400 to-indigo-500",
@@ -77,9 +61,10 @@ export function ProfileHome({
   const [name, setName] = useState("");
   const [birthDate, setBirthDate] = useState("");
   const [sex, setSex] = useState<Sex | "">("");
-  const [weightLb, setWeightLb] = useState("");
-  const [heightFeet, setHeightFeet] = useState("");
-  const [heightInches, setHeightInches] = useState("");
+  const [weightValue, setWeightValue] = useState("");
+  const [weightUnit, setWeightUnit] = useState<WeightUnit>("lb");
+  const [heightValue, setHeightValue] = useState("");
+  const [heightUnit, setHeightUnit] = useState<HeightUnit>("ftin");
   const [accent, setAccent] = useState(accents[0]);
   const creationThemeStyle = creating
     ? getProfileThemeStyle(accent)
@@ -91,17 +76,18 @@ export function ProfileHome({
   const details = parseProfileDetails(
     birthDate,
     sex,
-    weightLb,
-    heightFeet,
-    heightInches,
+    weightValue,
+    weightUnit,
+    heightValue,
   );
   const resetCreationForm = () => {
     setName("");
     setBirthDate("");
     setSex("");
-    setWeightLb("");
-    setHeightFeet("");
-    setHeightInches("");
+    setWeightValue("");
+    setWeightUnit("lb");
+    setHeightValue("");
+    setHeightUnit("ftin");
     setAccent(accents[0]);
     setSaveError("");
   };
@@ -118,6 +104,8 @@ export function ProfileHome({
         name,
         accent,
         ...details,
+        weightUnit,
+        heightUnit,
         starter: choice === "starter",
       });
       router.replace(
@@ -518,142 +506,52 @@ export function ProfileHome({
                   <div className="mt-4 grid gap-4 sm:grid-cols-2">
                     <label className="field">
                       <span>Birthdate</span>
-                      <ResponsiveTripleWheelField
-                        title="Birthdate"
-                        labels={["Month", "Day", "Year"]}
-                        values={[
-                          birthDateParts(birthDate).month,
-                          birthDateParts(birthDate).day,
-                          birthDateParts(birthDate).year,
-                        ]}
-                        options={[
-                          monthWheelOptions,
-                          dayWheelOptions,
-                          birthYearWheelOptions,
-                        ]}
-                        displayValue={formatBirthDate(birthDate)}
-                        onValueChange={(month, day, year) =>
-                          setBirthDate(birthDateFromParts(month, day, year))
-                        }
-                        style={creationThemeStyle}
-                      >
-                        <AppInput
-                          type="date"
+                      <div className="mt-2">
+                        <BirthdateInput
                           value={birthDate}
-                          onChange={(e) => setBirthDate(e.target.value)}
+                          onChange={setBirthDate}
                         />
-                      </ResponsiveTripleWheelField>
-                    </label>
-                    <label className="field">
-                      <span>Sex</span>
-                      <ResponsiveWheelField
-                        title="Sex"
-                        value={sex}
-                        options={initialSexWheelOptions}
-                        onValueChange={(value) => setSex(value as Sex)}
-                        style={creationThemeStyle}
-                      >
-                        <Select
-                          value={sex}
-                          onValueChange={(value) => setSex(value as Sex)}
-                        >
-                          <SelectTrigger className="mt-2 min-h-12 w-full rounded-2xl border-white/10 bg-[#080b12]">
-                            <SelectValue placeholder="Choose sex" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="female">Female</SelectItem>
-                            <SelectItem value="male">Male</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </ResponsiveWheelField>
-                    </label>
-                  </div>
-                  <label className="field mt-4">
-                    <span>Weight (lb)</span>
-                    <ResponsiveWheelField
-                      title="Weight (lb)"
-                      value={weightLb}
-                      options={includeCurrentWheelValue(
-                        initialWeightWheelOptions,
-                        weightLb,
-                      )}
-                      onValueChange={(value) => setWeightLb(String(value))}
-                      style={creationThemeStyle}
-                    >
-                      <AppInput
-                        type="number"
-                        min="33"
-                        max="1400"
-                        step="0.1"
-                        inputMode="decimal"
-                        value={weightLb}
-                        onChange={(e) => setWeightLb(e.target.value)}
-                        placeholder="Weight"
-                      />
-                    </ResponsiveWheelField>
-                  </label>
-                  <fieldset className="mt-4">
-                    <legend className="text-sm font-medium text-slate-300">
-                      Height
-                    </legend>
-                    <ResponsiveDoubleWheelField
-                      title="Height"
-                      leftLabel="Feet"
-                      rightLabel="Inches"
-                      leftValue={heightFeet}
-                      rightValue={heightInches}
-                      leftOptions={feetWheelOptions}
-                      rightOptions={inchesWheelOptions}
-                      displayValue={
-                        heightFeet
-                          ? `${heightFeet} ft ${heightInches || 0} in`
-                          : "Choose height"
-                      }
-                      onValueChange={(feet, inches) => {
-                        setHeightFeet(feet);
-                        setHeightInches(inches);
-                      }}
-                      style={creationThemeStyle}
-                    >
-                      <div className="mt-2 grid grid-cols-2 gap-3">
-                        <label className="field">
-                          <span className="sr-only">Height in feet</span>
-                          <AppInput
-                            type="number"
-                            min="1"
-                            max="8"
-                            inputMode="numeric"
-                            value={heightFeet}
-                            onChange={(e) => setHeightFeet(e.target.value)}
-                            placeholder="Feet"
-                          />
-                        </label>
-                        <label className="field">
-                          <span className="sr-only">
-                            Additional height in inches
-                          </span>
-                          <AppInput
-                            type="number"
-                            min="0"
-                            max="11"
-                            inputMode="numeric"
-                            value={heightInches}
-                            onChange={(e) => setHeightInches(e.target.value)}
-                            placeholder="Inches"
-                          />
-                        </label>
                       </div>
-                    </ResponsiveDoubleWheelField>
-                  </fieldset>
+                    </label>
+                    <div>
+                      <p className="text-sm font-medium text-slate-300">
+                        Sex
+                      </p>
+                      <div className="mt-2">
+                        <SexInput value={sex} onChange={setSex} />
+                      </div>
+                    </div>
+                  </div>
+                  <div className="mt-4">
+                    <WeightInput
+                      value={weightValue}
+                      unit={weightUnit}
+                      onChange={({ value, unit }) => {
+                        setWeightValue(value);
+                        setWeightUnit(unit);
+                      }}
+                    />
+                  </div>
+                  <div className="mt-4">
+                    <HeightInput
+                      heightIn={heightValue}
+                      unit={heightUnit}
+                      onChange={({ heightIn, unit }) => {
+                        setHeightValue(heightIn);
+                        setHeightUnit(unit);
+                      }}
+                    />
+                  </div>
                   <button
                     type="button"
                     className="mt-4 text-left text-sm text-(--profile-accent)"
                     onClick={() => {
                       setBirthDate("");
                       setSex("");
-                      setWeightLb("");
-                      setHeightFeet("");
-                      setHeightInches("");
+                      setWeightValue("");
+                      setWeightUnit("lb");
+                      setHeightValue("");
+                      setHeightUnit("ftin");
                     }}
                   >
                     Clear optional details

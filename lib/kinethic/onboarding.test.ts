@@ -14,7 +14,7 @@ it("keeps skipped details empty through profile edits", () => {
   const profile = repository.createProfile({ name: "Sam", accent: "blue" });
   expect(profile.activeSplitId).toBeNull();
   expect(repository.read().workouts).toEqual({});
-  const partial = parseProfileDetails("", "", "150", "", "");
+  const partial = parseProfileDetails("", "", "150", "lb", "");
   if (typeof partial === "string") throw Error(partial);
   repository.updateProfile(profile.id, { name: "Sam", ...partial });
   const saved = repository.read().profiles[profile.id];
@@ -22,10 +22,10 @@ it("keeps skipped details empty through profile edits", () => {
   expect(saved.sex).toBeUndefined();
   expect(saved.birthDate).toBeUndefined();
   expect(saved.heightIn).toBeUndefined();
-  expect(parseProfileDetails("", "", "", "5", "")).toMatchObject({
+  expect(parseProfileDetails("", "", "", "lb", "60")).toMatchObject({
     heightIn: 60,
   });
-  expect(typeof parseProfileDetails("", "", "", "", "5")).toBe("string");
+  expect(typeof parseProfileDetails("", "", "", "lb", "5")).toBe("string");
 });
 
 it("starts a catalog workout on Sunday and repeats Tuesday and Thursday", () => {

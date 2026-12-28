@@ -22,12 +22,16 @@ import {
 } from "@/app/_components/ui";
 import { ProfileThemeProvider } from "@/components/profile-theme-context";
 import {
+  HeightUnit,
   Sex,
+  WeightUnit,
   WorkoutSession,
   ageFromBirthDate,
+  lbToKg,
   parseProfileDetails,
   dayLabel,
   localDay,
+  roundTo1,
   weekdays,
 } from "@/lib/kinethic/domain";
 import { useKinEthicData } from "@/lib/kinethic/hooks";
@@ -62,24 +66,10 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { ActionButton, AppInput, Surface } from "@/components/kinethic-ui";
-import {
-  ResponsiveDoubleWheelField,
-  ResponsiveTripleWheelField,
-  ResponsiveWheelField,
-} from "@/components/responsive-wheel-picker";
-import {
-  birthDateParts,
-  birthDateFromParts,
-  birthYearWheelOptions,
-  dayWheelOptions,
-  feetWheelOptions,
-  formatBirthDate,
-  initialSexWheelOptions,
-  inchesWheelOptions,
-  includeCurrentWheelValue,
-  monthWheelOptions,
-  initialWeightWheelOptions,
-} from "@/lib/kinethic/profile-wheel-options";
+import { WeightInput } from "@/components/weight-input";
+import { HeightInput } from "@/components/height-input";
+import { BirthdateInput } from "@/components/birthdate-input";
+import { SexInput } from "@/components/sex-input";
 import {
   Dialog,
   DialogContent,
@@ -88,13 +78,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import {
   Popover,
   PopoverContent,
@@ -228,9 +211,10 @@ export function TodayScreen({ profileId }: { profileId: string }) {
   const [editName, setEditName] = useState("");
   const [editBirthDate, setEditBirthDate] = useState("");
   const [editSex, setEditSex] = useState<Sex | "">("");
-  const [editWeightLb, setEditWeightLb] = useState("");
-  const [editHeightFeet, setEditHeightFeet] = useState("");
-  const [editHeightInches, setEditHeightInches] = useState("");
+  const [editWeightValue, setEditWeightValue] = useState("");
+  const [editWeightUnit, setEditWeightUnit] = useState<WeightUnit>("lb");
+  const [editHeightValue, setEditHeightValue] = useState("");
+  const [editHeightUnit, setEditHeightUnit] = useState<HeightUnit>("ftin");
   const profile = data.profiles[profileId];
   const experience = resolveToday(data, profileId);
   const today = localDay();
@@ -304,25 +288,36 @@ export function TodayScreen({ profileId }: { profileId: string }) {
     setEditName(profile.name);
     setEditBirthDate(profile.birthDate ?? "");
     setEditSex(profile.sex ?? "");
-    setEditWeightLb(profile.weightLb?.toString() ?? "");
-    setEditHeightFeet(
-      profile.heightIn ? Math.floor(profile.heightIn / 12).toString() : "",
+    const unit = profile.weightUnit ?? "lb";
+    setEditWeightUnit(unit);
+    setEditWeightValue(
+      profile.weightLb
+        ? String(
+            roundTo1(
+              unit === "kg" ? lbToKg(profile.weightLb) : profile.weightLb,
+            ),
+          )
+        : "",
     );
-    setEditHeightInches(
-      profile.heightIn ? (profile.heightIn % 12).toString() : "",
-    );
+    setEditHeightUnit(profile.heightUnit ?? "ftin");
+    setEditHeightValue(profile.heightIn ? String(profile.heightIn) : "");
     setProfileDialogOpen(true);
   };
   const details = parseProfileDetails(
     editBirthDate,
     editSex,
-    editWeightLb,
-    editHeightFeet,
-    editHeightInches,
+    editWeightValue,
+    editWeightUnit,
+    editHeightValue,
   );
   const saveProfile = () => {
     if (!editName.trim() || typeof details === "string") return;
-    repository.updateProfile(profile.id, { name: editName, ...details });
+    repository.updateProfile(profile.id, {
+      name: editName,
+      ...details,
+      weightUnit: editWeightUnit,
+      heightUnit: editHeightUnit,
+    });
     setProfileDialogOpen(false);
   };
   const bmi =
@@ -561,11 +556,13 @@ export function TodayScreen({ profileId }: { profileId: string }) {
                             exercise?.trackingType ??
                             "weight_reps";
                           const target =
-                            trackingType === "duration"
-                              ? `${item.durationSeconds ?? 0}s`
-                              : item.reps.kind === "exact"
-                                ? `${item.reps.reps}`
-                                : `${item.reps.min}–${item.reps.max}`;
+                            trackingType === "other"
+                              ? "Log"
+                              : trackingType === "duration"
+                                ? `${item.durationSeconds ?? 0}s`
+                                : item.reps.kind === "exact"
+                                  ? `${item.reps.reps}`
+                                  : `${item.reps.min}–${item.reps.max}`;
                           const personalRecordWeight =
                             trackingType === "weight_reps"
                               ? getPersonalRecordWeight(
@@ -583,7 +580,9 @@ export function TodayScreen({ profileId }: { profileId: string }) {
                                 : "—"
                               : trackingType === "duration"
                                 ? "Timed"
-                                : "Reps";
+                                : trackingType === "other"
+                                  ? "Log"
+                                  : "Reps";
 
                           if (displayIndex > 0) {
                             return (
@@ -789,143 +788,46 @@ export function TodayScreen({ profileId }: { profileId: string }) {
             <div className="grid gap-4 sm:grid-cols-2">
               <label className="field">
                 <span>Birthdate</span>
-                <ResponsiveTripleWheelField
-                  title="Birthdate"
-                  labels={["Month", "Day", "Year"]}
-                  values={[
-                    birthDateParts(editBirthDate).month,
-                    birthDateParts(editBirthDate).day,
-                    birthDateParts(editBirthDate).year,
-                  ]}
-                  options={[
-                    monthWheelOptions,
-                    dayWheelOptions,
-                    birthYearWheelOptions,
-                  ]}
-                  displayValue={formatBirthDate(editBirthDate)}
-                  onValueChange={(month, day, year) =>
-                    setEditBirthDate(birthDateFromParts(month, day, year))
-                  }
-                  style={getProfileThemeStyle(profile.accent)}
-                >
-                  <AppInput
-                    type="date"
+                <div className="mt-2">
+                  <BirthdateInput
                     value={editBirthDate}
-                    onChange={(event) => setEditBirthDate(event.target.value)}
+                    onChange={setEditBirthDate}
                   />
-                </ResponsiveTripleWheelField>
-              </label>
-              <label className="field">
-                <span>Sex</span>
-                <ResponsiveWheelField
-                  title="Sex"
-                  value={editSex}
-                  options={initialSexWheelOptions}
-                  onValueChange={(value) => setEditSex(value as Sex)}
-                  style={getProfileThemeStyle(profile.accent)}
-                >
-                  <Select
-                    value={editSex}
-                    onValueChange={(value) => setEditSex(value as Sex)}
-                  >
-                    <SelectTrigger className="mt-2 min-h-12 w-full rounded-2xl border-(--profile-border) bg-(--profile-background)">
-                      <SelectValue placeholder="Choose sex" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="female">Female</SelectItem>
-                      <SelectItem value="male">Male</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </ResponsiveWheelField>
-              </label>
-            </div>
-            <label className="field">
-              <span>Weight (lb)</span>
-              <ResponsiveWheelField
-                title="Weight (lb)"
-                value={editWeightLb}
-                options={includeCurrentWheelValue(
-                  initialWeightWheelOptions,
-                  editWeightLb,
-                )}
-                onValueChange={(value) => setEditWeightLb(String(value))}
-                style={getProfileThemeStyle(profile.accent)}
-              >
-                <AppInput
-                  type="number"
-                  min="33"
-                  max="1400"
-                  step="0.1"
-                  inputMode="decimal"
-                  value={editWeightLb}
-                  onChange={(event) => setEditWeightLb(event.target.value)}
-                />
-              </ResponsiveWheelField>
-            </label>
-            <fieldset>
-              <legend className="text-sm font-medium text-slate-300">
-                Height
-              </legend>
-              <ResponsiveDoubleWheelField
-                title="Height"
-                leftLabel="Feet"
-                rightLabel="Inches"
-                leftValue={editHeightFeet}
-                rightValue={editHeightInches}
-                leftOptions={feetWheelOptions}
-                rightOptions={inchesWheelOptions}
-                displayValue={
-                  editHeightFeet
-                    ? `${editHeightFeet} ft ${editHeightInches || 0} in`
-                    : "Choose height"
-                }
-                onValueChange={(feet, inches) => {
-                  setEditHeightFeet(feet);
-                  setEditHeightInches(inches);
-                }}
-                style={getProfileThemeStyle(profile.accent)}
-              >
-                <div className="mt-2 grid grid-cols-1 gap-3 min-[360px]:grid-cols-2">
-                  <label className="field">
-                    <span className="sr-only">Height in feet</span>
-                    <AppInput
-                      type="number"
-                      min="1"
-                      max="8"
-                      inputMode="numeric"
-                      placeholder="Feet"
-                      value={editHeightFeet}
-                      onChange={(event) =>
-                        setEditHeightFeet(event.target.value)
-                      }
-                    />
-                  </label>
-                  <label className="field">
-                    <span className="sr-only">Additional height in inches</span>
-                    <AppInput
-                      type="number"
-                      min="0"
-                      max="11"
-                      inputMode="numeric"
-                      placeholder="Inches"
-                      value={editHeightInches}
-                      onChange={(event) =>
-                        setEditHeightInches(event.target.value)
-                      }
-                    />
-                  </label>
                 </div>
-              </ResponsiveDoubleWheelField>
-            </fieldset>
+              </label>
+              <div>
+                <p className="text-sm font-medium text-slate-300">Sex</p>
+                <div className="mt-2">
+                  <SexInput value={editSex} onChange={setEditSex} />
+                </div>
+              </div>
+            </div>
+            <WeightInput
+              value={editWeightValue}
+              unit={editWeightUnit}
+              onChange={({ value, unit }) => {
+                setEditWeightValue(value);
+                setEditWeightUnit(unit);
+              }}
+            />
+            <HeightInput
+              heightIn={editHeightValue}
+              unit={editHeightUnit}
+              onChange={({ heightIn, unit }) => {
+                setEditHeightValue(heightIn);
+                setEditHeightUnit(unit);
+              }}
+            />
             <button
               type="button"
               className="text-left text-sm text-(--profile-accent)"
               onClick={() => {
                 setEditBirthDate("");
                 setEditSex("");
-                setEditWeightLb("");
-                setEditHeightFeet("");
-                setEditHeightInches("");
+                setEditWeightValue("");
+                setEditWeightUnit("lb");
+                setEditHeightValue("");
+                setEditHeightUnit("ftin");
               }}
             >
               Clear optional details

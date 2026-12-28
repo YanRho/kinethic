@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ListFilter, XIcon } from "lucide-react";
+import { Info, ListFilter, XIcon } from "lucide-react";
 import {
   Equipment,
   ExerciseDefinition,
@@ -11,7 +11,10 @@ import {
   equipmentOptions,
   muscleGroupOptions,
 } from "@/lib/kinethic/domain";
-import { suggestTrackingType } from "@/lib/kinethic/exercise-defaults";
+import {
+  suggestTrackingType,
+  trackingTypeOptions,
+} from "@/lib/kinethic/exercise-defaults";
 import { useKinEthicData } from "@/lib/kinethic/hooks";
 import { repository } from "@/lib/kinethic/repository";
 import { getProfileThemeStyle } from "@/app/_components/ui";
@@ -23,7 +26,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ActionButton, AppInput, Surface } from "@/components/kinethic-ui";
+import {
+  ActionButton,
+  AppInput,
+  AppTextarea,
+  Surface,
+} from "@/components/kinethic-ui";
 import {
   Sheet,
   SheetClose,
@@ -50,9 +58,17 @@ import {
 type ExercisePickerProps = {
   profileId: Id;
   existingExerciseIds: Id[];
-  onAdd(exercises: ExerciseDefinition[]): void;
+  onAdd(exercises: ExerciseDefinition[], notes?: string): void;
   onClose(): void;
   onDelete?(exerciseId: Id): void;
+};
+
+const describeExercise = (exercise: ExerciseDefinition) => {
+  const parts: string[] = [];
+  if (exercise.equipment) parts.push(exercise.equipment);
+  if (exercise.primaryMuscleGroup)
+    parts.push(`Targets ${exercise.primaryMuscleGroup}`);
+  return parts.length > 0 ? parts.join(" · ") : "No equipment or target area set";
 };
 
 type ExerciseSectionProps = {
@@ -63,7 +79,9 @@ type ExerciseSectionProps = {
   onSelect(exerciseId: Id): void;
   onFavorite(exerciseId: Id): void;
   onDelete(exercise: ExerciseDefinition): void;
+  onDetails(exercise: ExerciseDefinition): void;
   getUnavailableReason(exercise: ExerciseDefinition): string | null;
+  emptyMessage: string;
 };
 
 function ExerciseSection({
@@ -74,94 +92,103 @@ function ExerciseSection({
   onSelect,
   onFavorite,
   onDelete,
+  onDetails,
   getUnavailableReason,
+  emptyMessage,
 }: ExerciseSectionProps) {
-  if (exercises.length === 0) {
-    return null;
-  }
-
   return (
     <section className="mt-7">
       <h2 className="text-sm font-semibold text-slate-300">{title}</h2>
-      <div className="mt-3 space-y-2">
-        {exercises.map((exercise) => {
-          const selectionIndex = selectedIds.indexOf(exercise.id);
-          const selected = selectionIndex >= 0;
-          const favorite = favoriteIds.includes(exercise.id);
-          const unavailableReason = selected
-            ? null
-            : getUnavailableReason(exercise);
+      {exercises.length === 0 ? (
+        <Surface className="mt-3 p-5 text-sm text-slate-400">
+          {emptyMessage}
+        </Surface>
+      ) : (
+        <div className="mt-3 space-y-2">
+          {exercises.map((exercise) => {
+            const selectionIndex = selectedIds.indexOf(exercise.id);
+            const selected = selectionIndex >= 0;
+            const favorite = favoriteIds.includes(exercise.id);
+            const unavailableReason = selected
+              ? null
+              : getUnavailableReason(exercise);
 
-          return (
-            <Surface
-              className={`flex min-h-18 flex-row items-center gap-2 p-2 ${selected ? "theme-accent-surface" : ""} ${unavailableReason ? "opacity-60" : ""}`}
-              key={`${title}:${exercise.id}`}
-            >
-              <ActionButton
-                tone="ghost"
-                type="button"
-                className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl p-2 text-left"
-                onClick={() => onSelect(exercise.id)}
-                disabled={Boolean(unavailableReason)}
-                title={unavailableReason ?? undefined}
+            return (
+              <Surface
+                className={`flex min-h-18 flex-row items-center gap-2 p-2 ${selected ? "theme-accent-surface" : ""} ${unavailableReason ? "opacity-60" : ""}`}
+                key={`${title}:${exercise.id}`}
               >
-                <span
-                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border text-sm font-semibold ${selected ? "border-(--profile-accent) bg-(--profile-accent) text-(--profile-primary-text)" : "border-(--profile-border) text-slate-400"}`}
+                <ActionButton
+                  tone="ghost"
+                  type="button"
+                  className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl p-2 text-left"
+                  onClick={() => onSelect(exercise.id)}
+                  disabled={Boolean(unavailableReason)}
+                  title={unavailableReason ?? undefined}
                 >
-                  {selected ? selectionIndex + 1 : "+"}
-                </span>
-                <span className="min-w-0">
-                  <span className="block truncate font-semibold">
-                    {exercise.name}
+                  <span
+                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border text-sm font-semibold ${selected ? "border-(--profile-accent) bg-(--profile-accent) text-(--profile-primary-text)" : "border-(--profile-border) text-slate-400"}`}
+                  >
+                    {selected ? selectionIndex + 1 : "+"}
                   </span>
-                  <span className="mt-1 block truncate text-xs text-slate-400">
-                    {exercise.primaryMuscleGroup}
-                    {exercise.secondaryMuscleGroups.length > 0
-                      ? ` + ${exercise.secondaryMuscleGroups.join(", ")}`
-                      : ""}{" "}
-                    · {exercise.equipment}
-                  </span>
-                  {unavailableReason && (
-                    <span className="mt-1 block text-xs leading-5 text-amber-200">
-                      {unavailableReason}
+                  <span className="min-w-0">
+                    <span className="block truncate font-semibold">
+                      {exercise.name}
                     </span>
-                  )}
-                </span>
-              </ActionButton>
-              <ActionButton
-                tone="ghost"
-                type="button"
-                aria-label={
-                  favorite ? "Remove from favorites" : "Add to favorites"
-                }
-                className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl ${favorite ? "theme-accent-text" : "text-slate-500"}`}
-                onClick={() => onFavorite(exercise.id)}
-              >
-                {favorite ? "★" : "☆"}
-              </ActionButton>
-              {exercise.source === "custom" && (
-                <ConfirmAction
-                  trigger={
-                    <ActionButton
-                      tone="ghost"
-                      type="button"
-                      aria-label={`Delete ${exercise.name}`}
-                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-lg text-red-300 transition hover:bg-red-300/10"
-                    >
-                      ×
-                    </ActionButton>
+                    <span className="mt-1 block truncate text-xs text-slate-400">
+                      {describeExercise(exercise)}
+                    </span>
+                    {unavailableReason && (
+                      <span className="mt-1 block text-xs leading-5 text-amber-200">
+                        {unavailableReason}
+                      </span>
+                    )}
+                  </span>
+                </ActionButton>
+                <ActionButton
+                  tone="ghost"
+                  type="button"
+                  aria-label={`${exercise.name} details`}
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-400"
+                  onClick={() => onDetails(exercise)}
+                >
+                  <Info aria-hidden="true" className="h-5 w-5" />
+                </ActionButton>
+                <ActionButton
+                  tone="ghost"
+                  type="button"
+                  aria-label={
+                    favorite ? "Remove from favorites" : "Add to favorites"
                   }
-                  title={`Delete ${exercise.name}?`}
-                  description="It will also be removed from saved workouts, favorites, and recent exercises."
-                  actionLabel="Delete exercise"
-                  destructive
-                  onConfirm={() => onDelete(exercise)}
-                />
-              )}
-            </Surface>
-          );
-        })}
-      </div>
+                  className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-xl ${favorite ? "theme-accent-text" : "text-slate-500"}`}
+                  onClick={() => onFavorite(exercise.id)}
+                >
+                  {favorite ? "★" : "☆"}
+                </ActionButton>
+                {exercise.source === "custom" && (
+                  <ConfirmAction
+                    trigger={
+                      <ActionButton
+                        tone="ghost"
+                        type="button"
+                        aria-label={`Delete ${exercise.name}`}
+                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-lg text-red-300 transition hover:bg-red-300/10"
+                      >
+                        ×
+                      </ActionButton>
+                    }
+                    title={`Delete ${exercise.name}?`}
+                    description="It will also be removed from saved workouts, favorites, and recent exercises."
+                    actionLabel="Delete exercise"
+                    destructive
+                    onConfirm={() => onDelete(exercise)}
+                  />
+                )}
+              </Surface>
+            );
+          })}
+        </div>
+      )}
     </section>
   );
 }
@@ -181,6 +208,11 @@ export function ExercisePicker({
     "All",
   );
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [quickFilter, setQuickFilter] = useState<
+    "all" | "recent" | "favorites" | "mine"
+  >("all");
+  const [detailsExercise, setDetailsExercise] =
+    useState<ExerciseDefinition | null>(null);
   const [selectedIds, setSelectedIds] = useState<Id[]>([]);
   const [limitMessage, setLimitMessage] = useState<string | null>(null);
   const [creatingCustom, setCreatingCustom] = useState(false);
@@ -192,11 +224,14 @@ export function ExercisePicker({
     MuscleGroup[]
   >([]);
   const [customEquipment, setCustomEquipment] = useState<Equipment | "">("");
+  const [customInstructions, setCustomInstructions] = useState("");
+  const [customNotes, setCustomNotes] = useState("");
   const [customTrackingTypeOverride, setCustomTrackingTypeOverride] =
     useState<TrackingType | null>(null);
-  const suggestedTrackingType = customEquipment
-    ? suggestTrackingType(customName, customEquipment)
-    : null;
+  const suggestedTrackingType = suggestTrackingType(
+    customName,
+    customEquipment || undefined,
+  );
   const customTrackingType =
     customTrackingTypeOverride ?? suggestedTrackingType;
   const exercises = useMemo(
@@ -222,9 +257,13 @@ export function ExercisePicker({
   const muscleGroups = ["All", ...muscleGroupOptions] as const;
   const equipmentTypes = ["All", ...equipmentOptions] as const;
   const filteredExercises = exercises.filter((exercise) => {
-    const matchesQuery = exercise.name
-      .toLocaleLowerCase()
-      .includes(query.trim().toLocaleLowerCase());
+    const q = query.trim().toLocaleLowerCase();
+    const matchesQuery =
+      !q ||
+      exercise.name.toLocaleLowerCase().includes(q) ||
+      (exercise.aliases ?? []).some((alias) =>
+        alias.toLocaleLowerCase().includes(q),
+      );
     const matchesMuscle =
       muscleFilter === "All" ||
       exercise.primaryMuscleGroup === muscleFilter ||
@@ -244,7 +283,28 @@ export function ExercisePicker({
     .filter((exercise): exercise is ExerciseDefinition =>
       filteredExercises.some((candidate) => candidate.id === exercise?.id),
     );
+  const myExercises = filteredExercises.filter(
+    (exercise) => exercise.source === "custom",
+  );
+  const quickFilters = [
+    { value: "all", label: "All", exercises: filteredExercises },
+    { value: "recent", label: "Recent", exercises: recentExercises },
+    { value: "favorites", label: "Favorites", exercises: favoriteExercises },
+    { value: "mine", label: "My Exercises", exercises: myExercises },
+  ] as const;
+  const activeQuickFilter =
+    quickFilters.find((filter) => filter.value === quickFilter) ??
+    quickFilters[0];
+  const trimmedQuery = query.trim();
+  const showCreateFromSearch =
+    quickFilter === "all" &&
+    trimmedQuery.length > 0 &&
+    filteredExercises.length === 0;
 
+  const openCreateDialog = (prefillName: string) => {
+    setCustomName(prefillName);
+    setCreatingCustom(true);
+  };
   const toggleSelection = (exerciseId: Id) => {
     if (selectedIds.includes(exerciseId)) {
       return;
@@ -281,16 +341,17 @@ export function ExercisePicker({
     );
   };
   const createCustomExercise = () => {
-    if (!customName.trim() || !customPrimaryMuscle || !customEquipment) {
+    if (!customName.trim()) {
       return;
     }
 
     const exercise = repository.saveExercise(
       customName,
-      customTrackingType ?? "weight_reps",
-      customPrimaryMuscle,
+      customTrackingType,
+      customPrimaryMuscle || undefined,
       customSecondaryMuscles,
-      customEquipment,
+      customEquipment || undefined,
+      customInstructions,
     );
 
     const validation = validateExerciseAddition(
@@ -302,7 +363,7 @@ export function ExercisePicker({
         current.includes(exercise.id) ? current : [...current, exercise.id],
       );
       repository.recordRecentExercises(profileId, [exercise.id]);
-      onAdd([exercise]);
+      onAdd([exercise], customNotes.trim() || undefined);
       setLimitMessage(null);
     } else {
       setLimitMessage(validation.message);
@@ -312,6 +373,8 @@ export function ExercisePicker({
     setCustomPrimaryMuscle("");
     setCustomSecondaryMuscles([]);
     setCustomEquipment("");
+    setCustomInstructions("");
+    setCustomNotes("");
     setCustomTrackingTypeOverride(null);
   };
   const sectionProps = {
@@ -321,6 +384,7 @@ export function ExercisePicker({
     onFavorite: (exerciseId: Id) =>
       repository.toggleFavoriteExercise(profileId, exerciseId),
     onDelete: deleteCustomExercise,
+    onDetails: setDetailsExercise,
     getUnavailableReason: (exercise: ExerciseDefinition) => {
       const validation = validateExerciseAddition(
         prospectiveExercises,
@@ -397,12 +461,31 @@ export function ExercisePicker({
             tone="primary"
             type="button"
             className="mt-5"
-            onClick={() => setCreatingCustom(true)}
+            onClick={() => openCreateDialog("")}
           >
-            Create Exercise
+            + Create Exercise
           </ActionButton>
 
-        <div className="mt-5">
+        <div
+          role="group"
+          aria-label="Quick filters"
+          className="mt-5 flex flex-wrap gap-2"
+        >
+          {quickFilters.map((filter) => (
+            <ActionButton
+              key={filter.value}
+              tone={quickFilter === filter.value ? "primary" : "secondary"}
+              type="button"
+              aria-pressed={quickFilter === filter.value}
+              className="min-h-10 w-auto rounded-full px-4 text-sm"
+              onClick={() => setQuickFilter(filter.value)}
+            >
+              {filter.label}
+            </ActionButton>
+          ))}
+        </div>
+
+        <div className="mt-4">
           <ActionButton
             type="button"
             className="w-auto gap-2"
@@ -411,7 +494,7 @@ export function ExercisePicker({
             onClick={() => setFiltersOpen((open) => !open)}
           >
             <ListFilter aria-hidden="true" className="h-5 w-5" />
-            Filters
+            More filters
             {(muscleFilter !== "All" || equipmentFilter !== "All") && (
               <span className="theme-accent-text text-xs">Active</span>
             )}
@@ -422,7 +505,7 @@ export function ExercisePicker({
               className="panel mt-3 grid gap-3 p-4 sm:grid-cols-2"
             >
               <label className="field">
-                <span>Muscle group</span>
+                <span>Body area</span>
                 <Select
                   value={muscleFilter}
                   onValueChange={(value) =>
@@ -477,27 +560,39 @@ export function ExercisePicker({
           )}
         </div>
 
-        <ExerciseSection
-          title="Recent"
-          exercises={recentExercises}
-          {...sectionProps}
-        />
-        <ExerciseSection
-          title="Favorites"
-          exercises={favoriteExercises}
-          {...sectionProps}
-        />
-        <ExerciseSection
-          title="All Exercises"
-          exercises={filteredExercises}
-          {...sectionProps}
-        />
-
-          {filteredExercises.length === 0 && (
-            <Surface className="mt-7 p-5 text-sm text-slate-400">
-              No exercises match these filters.
+        {showCreateFromSearch ? (
+          <section className="mt-7">
+            <h2 className="text-sm font-semibold text-slate-300">All</h2>
+            <Surface className="mt-3 p-5 text-center">
+              <p className="text-sm text-slate-400">
+                No exercises match &ldquo;{trimmedQuery}&rdquo;.
+              </p>
+              <ActionButton
+                tone="primary"
+                type="button"
+                className="mt-4"
+                onClick={() => openCreateDialog(trimmedQuery)}
+              >
+                + Create {trimmedQuery}
+              </ActionButton>
             </Surface>
-          )}
+          </section>
+        ) : (
+          <ExerciseSection
+            title={activeQuickFilter.label}
+            exercises={activeQuickFilter.exercises}
+            emptyMessage={
+              quickFilter === "all"
+                ? "No exercises match these filters."
+                : quickFilter === "recent"
+                  ? "Exercises you've recently added will show up here."
+                  : quickFilter === "favorites"
+                    ? "Tap the star on an exercise to favorite it."
+                    : "Exercises you create will show up here."
+            }
+            {...sectionProps}
+          />
+        )}
         </div>
 
         <SheetFooter className="safe-bottom shrink-0 border-t border-(--profile-border) bg-(--profile-background) px-4 pt-4 sm:px-6">
@@ -524,36 +619,13 @@ export function ExercisePicker({
             <label className="field mt-5">
               <span>Name</span>
               <AppInput
+                autoFocus
                 value={customName}
                 onChange={(event) => setCustomName(event.target.value)}
               />
             </label>
             <label className="field mt-4">
-              <span>Primary muscle group</span>
-              <Select
-                value={customPrimaryMuscle}
-                onValueChange={(value) => {
-                  const muscleGroup = value as MuscleGroup;
-                  setCustomPrimaryMuscle(muscleGroup);
-                  setCustomSecondaryMuscles((current) =>
-                    current.filter((item) => item !== muscleGroup),
-                  );
-                }}
-              >
-                <SelectTrigger className="mt-2 min-h-12 w-full rounded-2xl border-(--profile-border) bg-(--profile-background)">
-                  <SelectValue placeholder="Choose muscle group" />
-                </SelectTrigger>
-                <SelectContent>
-                  {muscleGroupOptions.map((muscleGroup) => (
-                    <SelectItem key={muscleGroup} value={muscleGroup}>
-                      {muscleGroup}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </label>
-            <label className="field mt-4">
-              <span>Equipment</span>
+              <span>Equipment (optional)</span>
               <Select
                 value={customEquipment}
                 onValueChange={(value) =>
@@ -572,9 +644,57 @@ export function ExercisePicker({
                 </SelectContent>
               </Select>
             </label>
+            <label className="field mt-4">
+              <span>Track</span>
+              <p className="mt-1 text-xs text-slate-400">
+                Suggested based on equipment and name. Change it if this
+                exercise should be tracked differently.
+              </p>
+              <Select
+                value={customTrackingType}
+                onValueChange={(value) =>
+                  setCustomTrackingTypeOverride(value as TrackingType)
+                }
+              >
+                <SelectTrigger className="mt-2 min-h-12 w-full rounded-2xl border-(--profile-border) bg-(--profile-background)">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {trackingTypeOptions.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label} ({option.description})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </label>
+            <label className="field mt-4">
+              <span>Target area (optional)</span>
+              <Select
+                value={customPrimaryMuscle}
+                onValueChange={(value) => {
+                  const muscleGroup = value as MuscleGroup;
+                  setCustomPrimaryMuscle(muscleGroup);
+                  setCustomSecondaryMuscles((current) =>
+                    current.filter((item) => item !== muscleGroup),
+                  );
+                }}
+              >
+                <SelectTrigger className="mt-2 min-h-12 w-full rounded-2xl border-(--profile-border) bg-(--profile-background)">
+                  <SelectValue placeholder="Choose target area" />
+                </SelectTrigger>
+                <SelectContent>
+                  {muscleGroupOptions.map((muscleGroup) => (
+                    <SelectItem key={muscleGroup} value={muscleGroup}>
+                      {muscleGroup}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </label>
             <details className="mt-5">
               <summary className="cursor-pointer text-sm font-medium text-slate-300">
-                Optional details
+                More details
               </summary>
               <fieldset className="mt-3">
                 <legend className="text-sm font-medium text-slate-300">
@@ -611,28 +731,24 @@ export function ExercisePicker({
                 </div>
               </fieldset>
               <label className="field mt-4">
-                <span>Tracking type</span>
-                <p className="mt-1 text-xs text-slate-400">
-                  Defaults based on equipment. Change it if this exercise
-                  should be tracked differently.
-                </p>
-                <Select
-                  value={customTrackingType ?? ""}
-                  onValueChange={(value) =>
-                    setCustomTrackingTypeOverride(value as TrackingType)
+                <span>Instructions</span>
+                <AppTextarea
+                  rows={3}
+                  value={customInstructions}
+                  onChange={(event) =>
+                    setCustomInstructions(event.target.value)
                   }
-                >
-                  <SelectTrigger className="mt-2 min-h-12 w-full rounded-2xl border-(--profile-border) bg-(--profile-background)">
-                    <SelectValue placeholder="Choose equipment first" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="weight_reps">
-                      Weight and reps
-                    </SelectItem>
-                    <SelectItem value="reps">Reps only</SelectItem>
-                    <SelectItem value="duration">Duration</SelectItem>
-                  </SelectContent>
-                </Select>
+                  placeholder="How to perform this exercise…"
+                />
+              </label>
+              <label className="field mt-4">
+                <span>Notes</span>
+                <AppTextarea
+                  rows={2}
+                  value={customNotes}
+                  onChange={(event) => setCustomNotes(event.target.value)}
+                  placeholder="Cues, setup, reminders for this workout…"
+                />
               </label>
             </details>
             <div className="mt-5 grid grid-cols-1 gap-3 min-[360px]:grid-cols-2">
@@ -645,14 +761,54 @@ export function ExercisePicker({
               <ActionButton
                 tone="primary"
                 type="button"
-                disabled={
-                  !customName.trim() || !customPrimaryMuscle || !customEquipment
-                }
+                disabled={!customName.trim()}
                 onClick={createCustomExercise}
               >
-                Create
+                Save &amp; Add to Workout
               </ActionButton>
             </div>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog
+          open={Boolean(detailsExercise)}
+          onOpenChange={(open) => !open && setDetailsExercise(null)}
+        >
+          <DialogContent
+            style={profile ? getProfileThemeStyle(profile.accent) : undefined}
+            className="profile-theme max-h-[calc(100dvh-2rem)] overflow-y-auto border-(--profile-border) bg-(--profile-panel) text-white sm:max-w-md"
+          >
+            {detailsExercise && (
+              <>
+                <DialogHeader>
+                  <DialogTitle>{detailsExercise.name}</DialogTitle>
+                  <DialogDescription>
+                    {describeExercise(detailsExercise)}
+                    {detailsExercise.primaryMuscleGroup &&
+                    detailsExercise.secondaryMuscleGroups.length > 0
+                      ? ` and ${detailsExercise.secondaryMuscleGroups.join(", ")}`
+                      : ""}
+                  </DialogDescription>
+                </DialogHeader>
+                {detailsExercise.instructions ? (
+                  <p className="mt-2 text-sm leading-6 text-slate-300">
+                    {detailsExercise.instructions}
+                  </p>
+                ) : (
+                  <p className="mt-2 text-sm leading-6 text-slate-400">
+                    No instructions added for this exercise yet.
+                  </p>
+                )}
+                <ActionButton
+                  tone="primary"
+                  type="button"
+                  className="mt-5"
+                  onClick={() => setDetailsExercise(null)}
+                >
+                  Close
+                </ActionButton>
+              </>
+            )}
           </DialogContent>
         </Dialog>
       </SheetContent>

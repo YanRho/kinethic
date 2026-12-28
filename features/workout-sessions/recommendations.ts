@@ -118,19 +118,33 @@ const durationStrategy: ProgressionStrategy = {
   },
 };
 
+const otherStrategy: ProgressionStrategy = {
+  recommend() {
+    return null;
+  },
+  formatPerformance(exercise) {
+    return exercise.sets
+      .map((set) => set.actualNote?.trim() || "–")
+      .join(" / ");
+  },
+};
+
 const strategies: Record<TrackingType, ProgressionStrategy> = {
   weight_reps: weightRepsStrategy,
   reps: repsStrategy,
   duration: durationStrategy,
+  other: otherStrategy,
 };
 
 function hasRecordedPerformance(exercise: SessionExercise) {
   return exercise.sets.some((set) => {
     if (!set.completedAt) return false;
 
-    return exercise.trackingType === "duration"
-      ? set.actualDurationSeconds !== undefined
-      : set.actualReps !== undefined;
+    if (exercise.trackingType === "duration")
+      return set.actualDurationSeconds !== undefined;
+    if (exercise.trackingType === "other")
+      return Boolean(set.actualNote?.trim());
+    return set.actualReps !== undefined;
   });
 }
 

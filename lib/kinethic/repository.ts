@@ -27,7 +27,13 @@ import { getPersonalRecordWeight } from "./workout-history";
 
 type ProfileDetails = Pick<
   Profile,
-  "name" | "birthDate" | "sex" | "weightLb" | "heightIn"
+  | "name"
+  | "birthDate"
+  | "sex"
+  | "weightLb"
+  | "weightUnit"
+  | "heightIn"
+  | "heightUnit"
 >;
 type NewProfile = ProfileDetails & { accent: string; starter?: boolean };
 
@@ -60,6 +66,7 @@ export interface KinEthicRepository {
     primaryMuscleGroup?: MuscleGroup,
     secondaryMuscleGroups?: MuscleGroup[],
     equipment?: Equipment,
+    instructions?: string,
   ): ExerciseDefinition;
   deleteExercise(exerciseId: Id): void;
   toggleFavoriteExercise(profileId: Id, exerciseId: Id): void;
@@ -85,7 +92,9 @@ const normalizeTrackingType = (value: unknown): TrackingType =>
     ? "reps"
     : value === "duration" || value === "cardio"
       ? "duration"
-      : "weight_reps";
+      : value === "other"
+        ? "other"
+        : "weight_reps";
 const id = () => crypto.randomUUID();
 const now = () => new Date().toISOString();
 
@@ -252,16 +261,19 @@ function sanitize(value: unknown): KinEthicData {
           ),
         ),
       ];
-      const equipment = equipmentOptions.includes(rawEquipment as Equipment)
-        ? (rawEquipment as Equipment)
-        : (equipmentAliases[rawEquipment ?? ""] ?? "Bodyweight");
+      const equipment = rawEquipment
+        ? equipmentOptions.includes(rawEquipment as Equipment)
+          ? (rawEquipment as Equipment)
+          : (equipmentAliases[rawEquipment] ?? "Bodyweight")
+        : undefined;
 
       return [
         exerciseId,
         {
           id: legacy.id,
           name: legacy.name,
-          primaryMuscleGroup: muscleGroups[0] ?? "Core",
+          aliases: legacy.aliases,
+          primaryMuscleGroup: muscleGroups[0],
           secondaryMuscleGroups: muscleGroups.slice(1),
           equipment,
           source:
@@ -271,6 +283,7 @@ function sanitize(value: unknown): KinEthicData {
                 ? "custom"
                 : "builtin",
           trackingType: normalizeTrackingType(legacy.trackingType),
+          instructions: legacy.instructions,
         } satisfies ExerciseDefinition,
       ];
     }),
@@ -369,7 +382,9 @@ class LocalStorageRepository implements KinEthicRepository {
       birthDate: input.birthDate,
       sex: input.sex,
       weightLb: input.weightLb,
+      weightUnit: input.weightUnit,
       heightIn: input.heightIn,
+      heightUnit: input.heightUnit,
       activeSplitId: null,
       createdAt: stamp,
       updatedAt: stamp,
@@ -417,7 +432,9 @@ class LocalStorageRepository implements KinEthicRepository {
       birthDate: input.birthDate,
       sex: input.sex,
       weightLb: input.weightLb,
+      weightUnit: input.weightUnit,
       heightIn: input.heightIn,
+      heightUnit: input.heightUnit,
       updatedAt: now(),
     };
     data.profiles[profileId] = updated;
@@ -548,9 +565,10 @@ class LocalStorageRepository implements KinEthicRepository {
   saveExercise(
     name: string,
     trackingType: TrackingType = "weight_reps",
-    primaryMuscleGroup: MuscleGroup = "Core",
+    primaryMuscleGroup?: MuscleGroup,
     secondaryMuscleGroups: MuscleGroup[] = [],
-    equipment: Equipment = "Bodyweight",
+    equipment?: Equipment,
+    instructions?: string,
   ) {
     const data = this.read();
     const exerciseKey = getExerciseKey(name, equipment);
@@ -575,6 +593,7 @@ class LocalStorageRepository implements KinEthicRepository {
       equipment,
       source: "custom",
       trackingType,
+      instructions: instructions?.trim() || undefined,
     };
     data.exercises[exercise.id] = exercise;
     this.write(data);
@@ -829,7 +848,7 @@ export const newWorkoutExercise = (
 ): WorkoutExercise => ({
   id: id(),
   exerciseId,
-  sets: 3,
+  sets: trackingType === "other" ? 1 : 3,
   reps: { kind: "range", min: 8, max: 12 } as RepTarget,
   restSeconds: 90,
   trackingType,
