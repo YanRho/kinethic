@@ -216,3 +216,36 @@ export function ageFromBirthDate(birthDate: string, today = new Date()) {
   }
   return age;
 }
+
+export function parseProfileDetails(
+  birthDate: string,
+  sex: Sex | "",
+  weight: string,
+  feet: string,
+  inches: string,
+) {
+  const age = ageFromBirthDate(birthDate);
+  if (birthDate && (age === null || age < 13 || age > 120))
+    return "Enter a birthdate for age 13–120 or leave it blank.";
+  const weightLb = Number(weight);
+  if (weight && !(weightLb >= 33 && weightLb <= 1400))
+    return "Enter a weight between 33 and 1,400 lb or leave it blank.";
+  const ft = Number(feet);
+  const extra = Number(inches);
+  if (
+    (feet || inches) &&
+    (!Number.isInteger(ft) ||
+      ft < 1 ||
+      ft > 8 ||
+      !Number.isInteger(extra) ||
+      extra < 0 ||
+      extra > 11)
+  )
+    return "Enter a height in feet (1–8) and inches (0–11) or clear both fields.";
+  return {
+    birthDate: birthDate || undefined,
+    sex: sex || undefined,
+    weightLb: weight ? weightLb : undefined,
+    heightIn: feet ? ft * 12 + extra : undefined,
+  };
+}

@@ -25,6 +25,7 @@ import {
   getProfileThemeStyle,
 } from "@/app/_components/ui";
 import {
+  ExerciseDefinition,
   Id,
   RepTarget,
   TrackingType,
@@ -514,9 +515,9 @@ export function WorkoutEditor({
       </PageShell>
     );
 
-  const addExercises = (exerciseIds: Id[]) => {
-    const newItems = exerciseIds.map((exerciseId) =>
-      newWorkoutExercise(exerciseId),
+  const addExercises = (exercises: ExerciseDefinition[]) => {
+    const newItems = exercises.map((exercise) =>
+      newWorkoutExercise(exercise.id, exercise.trackingType),
     );
 
     setItems((current) => [...current, ...newItems]);
@@ -584,12 +585,12 @@ export function WorkoutEditor({
       exercises: items,
     });
     if (saved) {
-      router.replace(`/profiles/${profileId}/workouts`);
+      router.replace(`/profiles/${profileId}/splits`);
     }
   };
   return (
     <PageShell
-      backHref={`/profiles/${profileId}/workouts`}
+      backHref={`/profiles/${profileId}/splits`}
       title={existing ? "Edit workout" : "New workout"}
       profile={profile}
     >

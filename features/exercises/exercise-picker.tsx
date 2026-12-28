@@ -7,9 +7,11 @@ import {
   ExerciseDefinition,
   Id,
   MuscleGroup,
+  TrackingType,
   equipmentOptions,
   muscleGroupOptions,
 } from "@/lib/kinethic/domain";
+import { suggestTrackingType } from "@/lib/kinethic/exercise-defaults";
 import { useKinEthicData } from "@/lib/kinethic/hooks";
 import { repository } from "@/lib/kinethic/repository";
 import { getProfileThemeStyle } from "@/app/_components/ui";
@@ -48,7 +50,7 @@ import {
 type ExercisePickerProps = {
   profileId: Id;
   existingExerciseIds: Id[];
-  onAdd(exerciseIds: Id[]): void;
+  onAdd(exercises: ExerciseDefinition[]): void;
   onClose(): void;
   onDelete?(exerciseId: Id): void;
 };
@@ -183,15 +185,20 @@ export function ExercisePicker({
   const [limitMessage, setLimitMessage] = useState<string | null>(null);
   const [creatingCustom, setCreatingCustom] = useState(false);
   const [customName, setCustomName] = useState("");
-  const [customPrimaryMuscle, setCustomPrimaryMuscle] = useState<MuscleGroup>(
-    muscleGroupOptions[0],
-  );
+  const [customPrimaryMuscle, setCustomPrimaryMuscle] = useState<
+    MuscleGroup | ""
+  >("");
   const [customSecondaryMuscles, setCustomSecondaryMuscles] = useState<
     MuscleGroup[]
   >([]);
-  const [customEquipment, setCustomEquipment] = useState<Equipment>(
-    equipmentOptions[0],
-  );
+  const [customEquipment, setCustomEquipment] = useState<Equipment | "">("");
+  const [customTrackingTypeOverride, setCustomTrackingTypeOverride] =
+    useState<TrackingType | null>(null);
+  const suggestedTrackingType = customEquipment
+    ? suggestTrackingType(customName, customEquipment)
+    : null;
+  const customTrackingType =
+    customTrackingTypeOverride ?? suggestedTrackingType;
   const exercises = useMemo(
     () =>
       Object.values(data.exercises).sort((a, b) =>
@@ -256,7 +263,7 @@ export function ExercisePicker({
 
     setSelectedIds((current) => [...current, exerciseId]);
     repository.recordRecentExercises(profileId, [exerciseId]);
-    onAdd([exerciseId]);
+    onAdd([exercise]);
     setLimitMessage(null);
   };
   const deleteCustomExercise = (exercise: ExerciseDefinition) => {
@@ -274,13 +281,13 @@ export function ExercisePicker({
     );
   };
   const createCustomExercise = () => {
-    if (!customName.trim()) {
+    if (!customName.trim() || !customPrimaryMuscle || !customEquipment) {
       return;
     }
 
     const exercise = repository.saveExercise(
       customName,
-      "weight_reps",
+      customTrackingType ?? "weight_reps",
       customPrimaryMuscle,
       customSecondaryMuscles,
       customEquipment,
@@ -295,16 +302,17 @@ export function ExercisePicker({
         current.includes(exercise.id) ? current : [...current, exercise.id],
       );
       repository.recordRecentExercises(profileId, [exercise.id]);
-      onAdd([exercise.id]);
+      onAdd([exercise]);
       setLimitMessage(null);
     } else {
       setLimitMessage(validation.message);
     }
     setCreatingCustom(false);
     setCustomName("");
-    setCustomPrimaryMuscle(muscleGroupOptions[0]);
+    setCustomPrimaryMuscle("");
     setCustomSecondaryMuscles([]);
-    setCustomEquipment(equipmentOptions[0]);
+    setCustomEquipment("");
+    setCustomTrackingTypeOverride(null);
   };
   const sectionProps = {
     selectedIds,
@@ -533,7 +541,7 @@ export function ExercisePicker({
                 }}
               >
                 <SelectTrigger className="mt-2 min-h-12 w-full rounded-2xl border-(--profile-border) bg-(--profile-background)">
-                  <SelectValue />
+                  <SelectValue placeholder="Choose muscle group" />
                 </SelectTrigger>
                 <SelectContent>
                   {muscleGroupOptions.map((muscleGroup) => (
@@ -544,36 +552,6 @@ export function ExercisePicker({
                 </SelectContent>
               </Select>
             </label>
-            <fieldset className="mt-4">
-              <legend className="text-sm font-medium text-slate-300">
-                Secondary muscle groups (optional)
-              </legend>
-              <div className="mt-2 grid grid-cols-1 gap-2 min-[360px]:grid-cols-2">
-                {muscleGroupOptions
-                  .filter((muscleGroup) => muscleGroup !== customPrimaryMuscle)
-                  .map((muscleGroup) => {
-                    const selected =
-                      customSecondaryMuscles.includes(muscleGroup);
-
-                    return (
-                      <ActionButton
-                        tone="ghost"
-                        type="button"
-                        key={muscleGroup}
-                        aria-pressed={selected}
-                        className={
-                          selected
-                            ? "theme-accent-surface min-h-11 rounded-xl border px-3 py-2 text-sm font-semibold"
-                            : "min-h-11 rounded-xl border border-(--profile-border) px-3 py-2 text-sm text-slate-300"
-                        }
-                        onClick={() => toggleCustomSecondaryMuscle(muscleGroup)}
-                      >
-                        {muscleGroup}
-                      </ActionButton>
-                    );
-                  })}
-              </div>
-            </fieldset>
             <label className="field mt-4">
               <span>Equipment</span>
               <Select
@@ -583,7 +561,7 @@ export function ExercisePicker({
                 }
               >
                 <SelectTrigger className="mt-2 min-h-12 w-full rounded-2xl border-(--profile-border) bg-(--profile-background)">
-                  <SelectValue />
+                  <SelectValue placeholder="Choose equipment" />
                 </SelectTrigger>
                 <SelectContent>
                   {equipmentOptions.map((equipment) => (
@@ -594,6 +572,69 @@ export function ExercisePicker({
                 </SelectContent>
               </Select>
             </label>
+            <details className="mt-5">
+              <summary className="cursor-pointer text-sm font-medium text-slate-300">
+                Optional details
+              </summary>
+              <fieldset className="mt-3">
+                <legend className="text-sm font-medium text-slate-300">
+                  Secondary muscle groups
+                </legend>
+                <div className="mt-2 grid grid-cols-1 gap-2 min-[360px]:grid-cols-2">
+                  {muscleGroupOptions
+                    .filter(
+                      (muscleGroup) => muscleGroup !== customPrimaryMuscle,
+                    )
+                    .map((muscleGroup) => {
+                      const selected =
+                        customSecondaryMuscles.includes(muscleGroup);
+
+                      return (
+                        <ActionButton
+                          tone="ghost"
+                          type="button"
+                          key={muscleGroup}
+                          aria-pressed={selected}
+                          className={
+                            selected
+                              ? "theme-accent-surface min-h-11 rounded-xl border px-3 py-2 text-sm font-semibold"
+                              : "min-h-11 rounded-xl border border-(--profile-border) px-3 py-2 text-sm text-slate-300"
+                          }
+                          onClick={() =>
+                            toggleCustomSecondaryMuscle(muscleGroup)
+                          }
+                        >
+                          {muscleGroup}
+                        </ActionButton>
+                      );
+                    })}
+                </div>
+              </fieldset>
+              <label className="field mt-4">
+                <span>Tracking type</span>
+                <p className="mt-1 text-xs text-slate-400">
+                  Defaults based on equipment. Change it if this exercise
+                  should be tracked differently.
+                </p>
+                <Select
+                  value={customTrackingType ?? ""}
+                  onValueChange={(value) =>
+                    setCustomTrackingTypeOverride(value as TrackingType)
+                  }
+                >
+                  <SelectTrigger className="mt-2 min-h-12 w-full rounded-2xl border-(--profile-border) bg-(--profile-background)">
+                    <SelectValue placeholder="Choose equipment first" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="weight_reps">
+                      Weight and reps
+                    </SelectItem>
+                    <SelectItem value="reps">Reps only</SelectItem>
+                    <SelectItem value="duration">Duration</SelectItem>
+                  </SelectContent>
+                </Select>
+              </label>
+            </details>
             <div className="mt-5 grid grid-cols-1 gap-3 min-[360px]:grid-cols-2">
               <ActionButton
                 type="button"
@@ -604,7 +645,9 @@ export function ExercisePicker({
               <ActionButton
                 tone="primary"
                 type="button"
-                disabled={!customName.trim()}
+                disabled={
+                  !customName.trim() || !customPrimaryMuscle || !customEquipment
+                }
                 onClick={createCustomExercise}
               >
                 Create

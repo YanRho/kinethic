@@ -2,7 +2,7 @@ import {
   DayKey,
   Equipment,
   ExerciseDefinition,
-  Sex,
+  localDay,
   Id,
   KinEthicData,
   MuscleGroup,
@@ -25,36 +25,26 @@ import {
 import { builtInExercises } from "./exercise-catalog";
 import { getPersonalRecordWeight } from "./workout-history";
 
+type ProfileDetails = Pick<
+  Profile,
+  "name" | "birthDate" | "sex" | "weightLb" | "heightIn"
+>;
+type NewProfile = ProfileDetails & { accent: string; starter?: boolean };
+
 export interface KinEthicRepository {
   getSnapshot(): string;
   getServerSnapshot(): string;
   subscribe(listener: () => void): () => void;
   read(): KinEthicData;
-  createProfile(input: {
-    name: string;
-    accent: string;
-    birthDate: string;
-    sex: Sex;
-    weightLb: number;
-    heightIn: number;
-  }): Profile;
-  updateProfile(
-    profileId: Id,
-    input: {
-      name: string;
-      birthDate: string;
-      sex: Sex;
-      weightLb: number;
-      heightIn: number;
-    },
-  ): Profile | null;
+  createProfile(input: NewProfile): Profile;
+  updateProfile(profileId: Id, input: ProfileDetails): Profile | null;
   deleteProfile(profileId: Id): void;
   saveSplit(input: {
     id?: Id;
     profileId: Id;
     name: string;
     schedule: Record<DayKey, Id | null>;
-  }): WorkoutSplit;
+  }): WorkoutSplit | null;
   setActiveSplit(profileId: Id, splitId: Id | null): void;
   deleteSplit(splitId: Id): void;
   saveWorkout(input: {
@@ -368,14 +358,7 @@ class LocalStorageRepository implements KinEthicRepository {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
     window.dispatchEvent(new Event(CHANGE_EVENT));
   }
-  createProfile(input: {
-    name: string;
-    accent: string;
-    birthDate: string;
-    sex: Sex;
-    weightLb: number;
-    heightIn: number;
-  }) {
+  createProfile(input: NewProfile) {
     const data = this.read();
     const stamp = now();
     const profileId = id();
@@ -391,20 +374,39 @@ class LocalStorageRepository implements KinEthicRepository {
       createdAt: stamp,
       updatedAt: stamp,
     };
+    if (input.starter) {
+      const workoutId = id();
+      const splitId = id();
+      const timestamps = { profileId, createdAt: stamp, updatedAt: stamp };
+      data.workouts[workoutId] = {
+        ...timestamps,
+        id: workoutId,
+        name: "Full body",
+        exercises: [
+          "leg-press",
+          "machine-chest-press",
+          "seated-cable-row",
+          "leg-extension",
+        ].map((slug) => newWorkoutExercise("builtin:" + slug, "weight_reps")),
+      };
+      const schedule = emptySchedule();
+      const start = weekdays.indexOf(localDay());
+      for (const offset of [0, 2, 4]) {
+        schedule[weekdays[(start + offset) % 7]] = workoutId;
+      }
+      data.splits[splitId] = {
+        ...timestamps,
+        id: splitId,
+        name: "Full body starter",
+        schedule,
+      };
+      profile.activeSplitId = splitId;
+    }
     data.profiles[profileId] = profile;
     this.write(data);
     return profile;
   }
-  updateProfile(
-    profileId: Id,
-    input: {
-      name: string;
-      birthDate: string;
-      sex: Sex;
-      weightLb: number;
-      heightIn: number;
-    },
-  ) {
+  updateProfile(profileId: Id, input: ProfileDetails) {
     const data = this.read();
     const profile = data.profiles[profileId];
     if (!profile) return null;
@@ -445,12 +447,22 @@ class LocalStorageRepository implements KinEthicRepository {
   }) {
     const data = this.read();
     const existing = input.id ? data.splits[input.id] : undefined;
+    if (existing && existing.profileId !== input.profileId) {
+      return null;
+    }
+    const schedule = { ...input.schedule };
+    for (const day of weekdays) {
+      const workoutId = schedule[day];
+      if (workoutId && data.workouts[workoutId]?.profileId !== input.profileId) {
+        schedule[day] = null;
+      }
+    }
     const stamp = now();
     const split: WorkoutSplit = {
       id: existing?.id ?? id(),
       profileId: input.profileId,
       name: input.name.trim(),
-      schedule: input.schedule,
+      schedule,
       createdAt: existing?.createdAt ?? stamp,
       updatedAt: stamp,
     };

@@ -10,41 +10,27 @@ import {
   WeeklySchedule,
   dayLabel,
   emptySchedule,
-  nameKey,
   weekdays,
 } from "@/lib/kinethic/domain";
 import { useKinEthicData } from "@/lib/kinethic/hooks";
 import { repository } from "@/lib/kinethic/repository";
 import { ActionButton, AppInput, Surface } from "@/components/kinethic-ui";
-import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { WorkoutAssignmentSheet } from "./workout-assignment-sheet";
 
-export function SplitEditor({
-  profileId,
-  splitId,
-}: {
-  profileId: Id;
-  splitId?: Id;
-}) {
+export function SplitEditor({ profileId }: { profileId: Id }) {
   const data = useKinEthicData();
   const router = useRouter();
   const profile = data.profiles[profileId];
-  const existing = splitId ? data.splits[splitId] : undefined;
-  const [name, setName] = useState(existing?.name ?? "");
-  const [schedule, setSchedule] = useState<WeeklySchedule>(
-    existing?.schedule ?? emptySchedule(),
-  );
+  const [name, setName] = useState("");
+  const [schedule, setSchedule] = useState<WeeklySchedule>(emptySchedule());
   const [selecting, setSelecting] = useState<DayKey | null>(null);
-  const [newName, setNewName] = useState("");
-  if (
-    !profile ||
-    (splitId && (!existing || existing.profileId !== profileId))
-  ) {
+  if (!profile) {
     return (
       <PageShell backHref="/profiles">
         <EmptyState
           eyebrow="Not found"
-          title="Split unavailable"
-          body="This split is not available for this local profile."
+          title="Profile unavailable"
+          body="This profile is not stored in this browser."
         />
       </PageShell>
     );
@@ -52,9 +38,6 @@ export function SplitEditor({
 
   const workouts = Object.values(data.workouts).filter(
     (x) => x.profileId === profileId,
-  );
-  const duplicateWorkoutName = workouts.some(
-    (workout) => nameKey(workout.name) === nameKey(newName),
   );
   const choose = (workoutId: Id | null) => {
     if (selecting) {
@@ -64,20 +47,6 @@ export function SplitEditor({
       }));
     }
     setSelecting(null);
-    setNewName("");
-  };
-  const create = () => {
-    if (!newName.trim() || duplicateWorkoutName) {
-      return;
-    }
-    const workout = repository.saveWorkout({
-      profileId,
-      name: newName,
-      exercises: [],
-    });
-    if (workout) {
-      choose(workout.id);
-    }
   };
   const submit = (event: FormEvent, activate: boolean) => {
     event.preventDefault();
@@ -85,20 +54,22 @@ export function SplitEditor({
       return;
     }
     const split = repository.saveSplit({
-      id: splitId,
       profileId,
       name,
       schedule,
     });
+    if (!split) {
+      return;
+    }
     if (activate || !profile.activeSplitId) {
       repository.setActiveSplit(profileId, split.id);
     }
-    router.replace(`/profiles/${profileId}/splits`);
+    router.replace(`/profiles/${profileId}/splits?split=${split.id}`);
   };
   return (
     <PageShell
       backHref={`/profiles/${profileId}/splits`}
-      title={existing ? "Edit split" : "New split"}
+      title="New split"
       profile={profile}
     >
       <form onSubmit={(e) => submit(e, false)} className="pb-28 pt-6">
@@ -200,89 +171,14 @@ export function SplitEditor({
           </div>
         </div>
       </form>
-      <Sheet
-        open={Boolean(selecting)}
-        onOpenChange={(open) => !open && setSelecting(null)}
-      >
-        <SheetContent
-          side="bottom"
-          showCloseButton={false}
-          className="profile-overlay h-dvh max-h-dvh overflow-y-auto border-(--profile-border) bg-(--profile-background) px-4 py-5 text-white"
-        >
-          {selecting && (
-          <div className="mx-auto w-full max-w-md">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="eyebrow">{dayLabel(selecting)}</p>
-                <SheetTitle className="mt-1 text-xl font-semibold text-white">
-                  Assign workout
-                </SheetTitle>
-              </div>
-              <ActionButton
-                onClick={() => setSelecting(null)}
-              >
-                Close
-              </ActionButton>
-            </div>
-            <div className="mt-6 space-y-3">
-              {workouts.map((workout) => (
-                <ActionButton
-                  tone="ghost"
-                  key={workout.id}
-                  className="panel flex min-h-16 w-full items-center justify-between px-4 text-left"
-                  onClick={() => choose(workout.id)}
-                >
-                  <span>
-                    <span className="block font-semibold">{workout.name}</span>
-                    <span className="mt-1 block text-xs text-slate-500">
-                      {workout.exercises.length} exercises
-                    </span>
-                  </span>
-                  <span>→</span>
-                </ActionButton>
-              ))}
-            </div>
-            <Surface className="mt-6 p-4">
-              <h3 className="font-semibold">Create a new workout</h3>
-              <p className="mt-1 text-sm text-slate-400">
-                Create it now, then add exercises from the workout library.
-              </p>
-              <label className="field mt-4">
-                <span>Workout name</span>
-                <AppInput
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  placeholder="Iron Forge"
-                  aria-invalid={duplicateWorkoutName}
-                />
-              </label>
-              {duplicateWorkoutName && (
-                <p className="mt-2 text-sm text-red-200">
-                  A workout with this name already exists.
-                </p>
-              )}
-              <ActionButton
-                tone="primary"
-                disabled={!newName.trim() || duplicateWorkoutName}
-                onClick={create}
-                className="mt-3"
-              >
-                Create and assign
-              </ActionButton>
-            </Surface>
-            {schedule[selecting] && (
-              <ActionButton
-                tone="danger"
-                onClick={() => choose(null)}
-                className="mt-4 w-full"
-              >
-                Make this a rest day
-              </ActionButton>
-            )}
-          </div>
-          )}
-        </SheetContent>
-      </Sheet>
+      <WorkoutAssignmentSheet
+        profileId={profileId}
+        day={selecting}
+        workouts={workouts}
+        currentWorkoutId={selecting ? schedule[selecting] : null}
+        onAssign={choose}
+        onClose={() => setSelecting(null)}
+      />
     </PageShell>
   );
 }

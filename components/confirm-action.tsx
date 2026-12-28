@@ -19,6 +19,8 @@ export function ConfirmAction({
   actionLabel = "Continue",
   destructive = false,
   onConfirm,
+  open,
+  onOpenChange,
 }: {
   trigger: React.ReactNode;
   title: string;
@@ -26,9 +28,11 @@ export function ConfirmAction({
   actionLabel?: string;
   destructive?: boolean;
   onConfirm(): void;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   return (
-    <AlertDialog>
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogTrigger asChild>{trigger}</AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
