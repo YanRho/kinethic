@@ -14,6 +14,8 @@ export type ExerciseLoggerProps = {
   onUpdateSet(setNumber: number, changes: Partial<SessionSet>): void;
   onCompleteSet(setNumber: number): void;
   onWorkingWeightChange(weight?: number): void;
+  onSaveLog(note: string): void;
+  onAdvance(): void;
 };
 
 function NumberInput({
@@ -214,29 +216,100 @@ function DurationLogger(props: ExerciseLoggerProps) {
 }
 
 function OtherLogger(props: ExerciseLoggerProps) {
+  const set = props.exercise.sets[0];
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(set?.actualNote ?? "");
+
+  if (!set) return null;
+
+  const isComplete = Boolean(set.completedAt);
+  const showEditor = !isComplete || editing;
+  const canSave = draft.trim().length > 0;
+
+  const startEditing = () => {
+    setDraft(set.actualNote ?? "");
+    setEditing(true);
+  };
+
+  const cancelEditing = () => {
+    setDraft(set.actualNote ?? "");
+    setEditing(false);
+  };
+
+  const save = () => {
+    if (!canSave) return;
+    props.onSaveLog(draft);
+    setEditing(false);
+  };
+
   return (
-    <SetContainer
-      {...props}
-      isValid={(set) => Boolean(set.actualNote?.trim())}
-    >
-      {(set, inputsDisabled) => (
-        <label className="field text-xs sm:col-span-2 sm:text-sm">
+    <div className="mt-4 sm:mt-6">
+      {showEditor ? (
+        <label className="field text-xs sm:text-sm">
           <span>What did you do?</span>
           <AppTextarea
             className="mt-1.5 sm:mt-2"
             rows={3}
-            disabled={inputsDisabled}
-            value={set.actualNote ?? ""}
-            onChange={(event) =>
-              props.onUpdateSet(set.setNumber, {
-                actualNote: event.target.value,
-              })
-            }
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
             placeholder="e.g. Ran 2 miles in 18 minutes"
           />
         </label>
+      ) : (
+        <div className="rounded-xl border border-white/10 bg-black/15 p-3">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+            Logged
+          </p>
+          <p className="mt-1.5 whitespace-pre-wrap text-sm leading-6">
+            {set.actualNote}
+          </p>
+        </div>
       )}
-    </SetContainer>
+      <div className="mt-3 flex flex-wrap justify-end gap-2">
+        {showEditor ? (
+          <>
+            {isComplete && (
+              <ActionButton
+                tone="ghost"
+                type="button"
+                className="min-h-11 w-auto rounded-xl px-4 text-sm"
+                onClick={cancelEditing}
+              >
+                Cancel
+              </ActionButton>
+            )}
+            <ActionButton
+              tone="primary"
+              type="button"
+              className="min-h-11 w-auto rounded-xl px-4 text-sm"
+              disabled={!canSave}
+              onClick={save}
+            >
+              {isComplete ? "Save" : "Log Exercise"}
+            </ActionButton>
+          </>
+        ) : (
+          <>
+            <ActionButton
+              tone="ghost"
+              type="button"
+              className="min-h-11 w-auto rounded-xl px-4 text-sm"
+              onClick={startEditing}
+            >
+              Edit log
+            </ActionButton>
+            <ActionButton
+              tone="primary"
+              type="button"
+              className="min-h-11 w-auto rounded-xl px-4 text-sm"
+              onClick={props.onAdvance}
+            >
+              Continue
+            </ActionButton>
+          </>
+        )}
+      </div>
+    </div>
   );
 }
 

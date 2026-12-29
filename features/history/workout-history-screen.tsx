@@ -15,6 +15,7 @@ import { ConfirmAction } from "@/components/confirm-action";
 import { SessionExercise, WorkoutSession } from "@/lib/kinethic/domain";
 import { useKinEthicData } from "@/lib/kinethic/hooks";
 import { repository } from "@/lib/kinethic/repository";
+import { countCompletedSets } from "@/lib/kinethic/workout-history";
 
 const formatDate = (value: string) =>
   new Intl.DateTimeFormat(undefined, {
@@ -123,11 +124,7 @@ export function WorkoutHistoryScreen({ profileId }: { profileId: string }) {
         ) : (
           <div className="mt-6 space-y-4">
             {sessions.map((session) => {
-              const completedSets = session.exercises.reduce(
-                (total, exercise) =>
-                  total + exercise.sets.filter((set) => set.completedAt).length,
-                0,
-              );
+              const completedSets = countCompletedSets(session);
               return (
                 <Surface key={session.id} className="relative overflow-hidden">
                   <ConfirmAction
@@ -212,7 +209,9 @@ export function WorkoutHistoryScreen({ profileId }: { profileId: string }) {
                                   {exercise.exerciseName}
                                 </h3>
                                 <p className="mt-1 text-xs text-slate-400">
-                                  {formatTarget(exercise)} · {exercise.restSeconds}s rest
+                                  {exercise.trackingType === "other"
+                                    ? formatTarget(exercise)
+                                    : `${formatTarget(exercise)} · ${exercise.restSeconds}s rest`}
                                 </p>
                               </div>
                               {exercise.skippedAt ? (
@@ -233,7 +232,9 @@ export function WorkoutHistoryScreen({ profileId }: { profileId: string }) {
                                   className="flex items-center justify-between gap-4 rounded-xl bg-(--profile-panel-strong) px-3 py-2 text-sm"
                                 >
                                   <span className="text-slate-400">
-                                    Set {set.setNumber}
+                                    {exercise.trackingType === "other"
+                                      ? "Log"
+                                      : `Set ${set.setNumber}`}
                                   </span>
                                   <span className={set.completedAt ? "font-semibold" : "text-slate-500"}>
                                     {formatSet(exercise, setIndex)}

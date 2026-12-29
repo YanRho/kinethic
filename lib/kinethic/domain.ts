@@ -117,6 +117,8 @@ export type ExerciseDefinition = {
   source: "builtin" | "custom";
   trackingType: TrackingType;
   instructions?: string;
+  /** Owning profile for custom exercises. Absent for shared built-ins. */
+  profileId?: Id;
 };
 
 export type SessionSet = {
@@ -156,6 +158,13 @@ export type WorkoutSession = {
   currentExerciseIndex: number;
   restEndsAt: string | null;
   exercises: SessionExercise[];
+  /**
+   * Optimistic-concurrency counter. Bumped on every persisted write so a
+   * stale browser tab's save (built from an old in-memory snapshot) can be
+   * detected and rejected instead of silently overwriting newer progress.
+   * Absent on sessions saved before this existed; treated as 0.
+   */
+  version?: number;
 };
 
 export type ExercisePreferences = {

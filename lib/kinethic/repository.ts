@@ -37,6 +37,11 @@ type ProfileDetails = Pick<
 >;
 type NewProfile = ProfileDetails & { accent: string; starter?: boolean };
 
+export type SaveWorkoutSessionResult =
+  | { status: "saved"; session: WorkoutSession }
+  | { status: "conflict"; session: WorkoutSession }
+  | { status: "unavailable"; session: null };
+
 export interface KinEthicRepository {
   getSnapshot(): string;
   getServerSnapshot(): string;
@@ -61,6 +66,7 @@ export interface KinEthicRepository {
   }): Workout | null;
   deleteWorkout(workoutId: Id): void;
   saveExercise(
+    profileId: Id,
     name: string,
     trackingType?: TrackingType,
     primaryMuscleGroup?: MuscleGroup,
@@ -68,13 +74,13 @@ export interface KinEthicRepository {
     equipment?: Equipment,
     instructions?: string,
   ): ExerciseDefinition;
-  deleteExercise(exerciseId: Id): void;
+  deleteExercise(profileId: Id, exerciseId: Id): void;
   toggleFavoriteExercise(profileId: Id, exerciseId: Id): void;
   recordRecentExercises(profileId: Id, exerciseIds: Id[]): void;
   startWorkoutSession(profileId: Id, workoutId: Id): WorkoutSession | null;
   pauseWorkoutSession(sessionId: Id): WorkoutSession | null;
   resumeWorkoutSession(sessionId: Id): WorkoutSession | null;
-  saveWorkoutSession(session: WorkoutSession): void;
+  saveWorkoutSession(session: WorkoutSession): SaveWorkoutSessionResult;
   discardWorkoutSession(sessionId: Id): boolean;
   deleteWorkoutHistoryEntry(sessionId: Id): boolean;
   finishWorkoutSession(sessionId: Id): WorkoutSession | null;
@@ -218,6 +224,19 @@ function sanitize(value: unknown): KinEthicData {
   for (const session of Object.values(data.workoutSessions)) {
     for (const exercise of session.exercises) {
       exercise.trackingType = normalizeTrackingType(exercise.trackingType);
+      // Pre-existing records (saved before skipping a completed "other"
+      // exercise was blocked) may have both skippedAt and a valid logged
+      // entry. Completed and skipped are mutually exclusive, and a saved
+      // free-text log always wins: clear the stray skippedAt without
+      // touching the log itself.
+      if (exercise.trackingType === "other" && exercise.skippedAt) {
+        const hasValidLog = exercise.sets.some(
+          (set) => set.completedAt && set.actualNote?.trim(),
+        );
+        if (hasValidLog) {
+          delete exercise.skippedAt;
+        }
+      }
     }
   }
 
@@ -284,10 +303,40 @@ function sanitize(value: unknown): KinEthicData {
                 : "builtin",
           trackingType: normalizeTrackingType(legacy.trackingType),
           instructions: legacy.instructions,
+          profileId: legacy.profileId,
         } satisfies ExerciseDefinition,
       ];
     }),
   );
+
+  // Custom exercises created before per-profile ownership existed have no
+  // profileId. Attribute each to whichever profile's workouts reference it
+  // (earliest-created if more than one does), falling back to the
+  // earliest-created profile overall, so they don't silently vanish from
+  // every profile's exercise library.
+  const orphanedCustomExercises = Object.values(data.exercises).filter(
+    (exercise) => exercise.source === "custom" && !exercise.profileId,
+  );
+  if (orphanedCustomExercises.length > 0) {
+    const profilesByAge = Object.values(data.profiles).sort((a, b) =>
+      a.createdAt.localeCompare(b.createdAt),
+    );
+    for (const exercise of orphanedCustomExercises) {
+      const referencingProfileIds = new Set(
+        Object.values(data.workouts)
+          .filter((workout) =>
+            workout.exercises.some((item) => item.exerciseId === exercise.id),
+          )
+          .map((workout) => workout.profileId),
+      );
+      const owner =
+        profilesByAge.find((profile) => referencingProfileIds.has(profile.id)) ??
+        profilesByAge[0];
+      if (owner) {
+        exercise.profileId = owner.id;
+      }
+    }
+  }
 
   const builtInIds = new Set(Object.keys(builtInExercises));
   const removedBuiltInIds = new Set(
@@ -329,6 +378,7 @@ function sanitize(value: unknown): KinEthicData {
 }
 
 class LocalStorageRepository implements KinEthicRepository {
+  private corrupted = false;
   private ensure(): string {
     if (typeof window === "undefined") {
       return SERVER_SNAPSHOT;
@@ -337,14 +387,23 @@ class LocalStorageRepository implements KinEthicRepository {
     if (!raw) {
       raw = JSON.stringify(migrateLegacy(localStorage.getItem(LEGACY_KEY)));
       localStorage.setItem(STORAGE_KEY, raw);
+      // Once migrated, drop the legacy copy so it can never resurrect
+      // deleted profiles if the current storage key is later cleared.
+      localStorage.removeItem(LEGACY_KEY);
     }
     try {
       const sanitized = JSON.stringify(sanitize(JSON.parse(raw)));
       if (sanitized !== raw) {
         localStorage.setItem(STORAGE_KEY, sanitized);
       }
+      this.corrupted = false;
       return sanitized;
-    } catch {
+    } catch (error) {
+      this.corrupted = true;
+      console.error(
+        "KinEthic: stored data could not be read. Refusing to overwrite it until this is resolved.",
+        error,
+      );
       return SERVER_SNAPSHOT;
     }
   }
@@ -368,6 +427,11 @@ class LocalStorageRepository implements KinEthicRepository {
     };
   };
   private write(data: KinEthicData) {
+    if (this.corrupted) {
+      throw new Error(
+        "KinEthic: local data could not be read on this device. Refusing to save, since that data may still be recoverable.",
+      );
+    }
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
     window.dispatchEvent(new Event(CHANGE_EVENT));
   }
@@ -454,6 +518,33 @@ class LocalStorageRepository implements KinEthicRepository {
       .filter((session) => session.profileId === profileId)
       .forEach((session) => delete data.workoutSessions[session.id]);
     delete data.exercisePreferences[profileId];
+
+    const removedExerciseIds = Object.values(data.exercises)
+      .filter(
+        (exercise) =>
+          exercise.source === "custom" && exercise.profileId === profileId,
+      )
+      .map((exercise) => exercise.id);
+    for (const exerciseId of removedExerciseIds) {
+      delete data.exercises[exerciseId];
+    }
+    if (removedExerciseIds.length > 0) {
+      for (const workout of Object.values(data.workouts)) {
+        workout.exercises = workout.exercises.filter(
+          (item) => !removedExerciseIds.includes(item.exerciseId),
+        );
+      }
+      for (const preferences of Object.values(data.exercisePreferences)) {
+        preferences.favoriteExerciseIds =
+          preferences.favoriteExerciseIds.filter(
+            (id) => !removedExerciseIds.includes(id),
+          );
+        preferences.recentExerciseIds = preferences.recentExerciseIds.filter(
+          (id) => !removedExerciseIds.includes(id),
+        );
+      }
+    }
+
     this.write(data);
   }
   saveSplit(input: {
@@ -563,6 +654,7 @@ class LocalStorageRepository implements KinEthicRepository {
     this.write(data);
   }
   saveExercise(
+    profileId: Id,
     name: string,
     trackingType: TrackingType = "weight_reps",
     primaryMuscleGroup?: MuscleGroup,
@@ -574,6 +666,7 @@ class LocalStorageRepository implements KinEthicRepository {
     const exerciseKey = getExerciseKey(name, equipment);
     const found = Object.values(data.exercises).find(
       (exercise) =>
+        (exercise.source === "builtin" || exercise.profileId === profileId) &&
         getExerciseKey(exercise.name, exercise.equipment) === exerciseKey,
     );
     if (found) {
@@ -581,6 +674,7 @@ class LocalStorageRepository implements KinEthicRepository {
     }
     const exercise: ExerciseDefinition = {
       id: id(),
+      profileId,
       name: name.trim(),
       primaryMuscleGroup,
       secondaryMuscleGroups: [
@@ -599,11 +693,11 @@ class LocalStorageRepository implements KinEthicRepository {
     this.write(data);
     return exercise;
   }
-  deleteExercise(exerciseId: Id) {
+  deleteExercise(profileId: Id, exerciseId: Id) {
     const data = this.read();
     const exercise = data.exercises[exerciseId];
 
-    if (exercise?.source !== "custom") {
+    if (exercise?.source !== "custom" || exercise.profileId !== profileId) {
       return;
     }
 
@@ -694,6 +788,7 @@ class LocalStorageRepository implements KinEthicRepository {
       completedAt: null,
       currentExerciseIndex: 0,
       restEndsAt: null,
+      version: 0,
       exercises: workout.exercises.map((item) => {
         const trackingType =
           item.trackingType ??
@@ -743,6 +838,7 @@ class LocalStorageRepository implements KinEthicRepository {
     }
 
     session.pausedAt = now();
+    session.version = (session.version ?? 0) + 1;
     data.workoutSessions[sessionId] = session;
     this.write(data);
     return session;
@@ -762,20 +858,34 @@ class LocalStorageRepository implements KinEthicRepository {
     session.accumulatedPausedSeconds =
       (session.accumulatedPausedSeconds ?? 0) + pausedSeconds;
     session.pausedAt = null;
+    session.version = (session.version ?? 0) + 1;
     data.workoutSessions[sessionId] = session;
     this.write(data);
     return session;
   }
-  saveWorkoutSession(session: WorkoutSession) {
+  saveWorkoutSession(session: WorkoutSession): SaveWorkoutSessionResult {
     const data = this.read();
     const storedSession = data.workoutSessions[session.id];
 
     if (!storedSession || storedSession.completedAt) {
-      return;
+      return { status: "unavailable", session: null };
     }
 
-    data.workoutSessions[session.id] = session;
+    if ((storedSession.version ?? 0) !== (session.version ?? 0)) {
+      // The caller's in-memory snapshot is stale relative to what's now
+      // persisted (e.g. another browser tab saved in the meantime). Reject
+      // the write instead of overwriting newer progress, and hand back the
+      // latest persisted session so the caller can refresh to it.
+      return { status: "conflict", session: storedSession };
+    }
+
+    const savedSession: WorkoutSession = {
+      ...session,
+      version: (session.version ?? 0) + 1,
+    };
+    data.workoutSessions[session.id] = savedSession;
     this.write(data);
+    return { status: "saved", session: savedSession };
   }
   discardWorkoutSession(sessionId: Id) {
     const data = this.read();
@@ -830,6 +940,7 @@ class LocalStorageRepository implements KinEthicRepository {
           ...candidate,
           completedAt,
           restEndsAt: null,
+          version: (candidate.version ?? 0) + 1,
         };
       }
     }

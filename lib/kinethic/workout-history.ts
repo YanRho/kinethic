@@ -1,5 +1,17 @@
 import { Id, WorkoutSession } from "./domain";
 
+// "Other" exercises are free-text logs, not sets — exclude them so
+// completed-set totals stay meaningful for strength/bodyweight/timed work.
+export function countCompletedSets(session: WorkoutSession) {
+  return session.exercises.reduce(
+    (total, exercise) =>
+      exercise.trackingType === "other"
+        ? total
+        : total + exercise.sets.filter((set) => set.completedAt).length,
+    0,
+  );
+}
+
 export function getPersonalRecordWeight(
   sessions: WorkoutSession[],
   profileId: Id,

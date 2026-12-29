@@ -36,7 +36,10 @@ import {
 } from "@/lib/kinethic/domain";
 import { useKinEthicData } from "@/lib/kinethic/hooks";
 import { repository } from "@/lib/kinethic/repository";
-import { getPersonalRecordWeight } from "@/lib/kinethic/workout-history";
+import {
+  countCompletedSets,
+  getPersonalRecordWeight,
+} from "@/lib/kinethic/workout-history";
 import {
   formatTimer,
   useElapsedWorkoutSeconds,
@@ -96,11 +99,7 @@ function CompletedWorkoutSummary({
   splitName?: string;
   profileId: string;
 }) {
-  const completedSets = session.exercises.reduce(
-    (total, exercise) =>
-      total + exercise.sets.filter((set) => set.completedAt).length,
-    0,
-  );
+  const completedSets = countCompletedSets(session);
   const skippedExercises = session.exercises.filter(
     (exercise) => exercise.skippedAt,
   ).length;
@@ -605,7 +604,9 @@ export function TodayScreen({ profileId }: { profileId: string }) {
                                     )}
                                   </div>
                                   <span className="shrink-0 text-xs text-slate-500">
-                                    {item.sets} sets
+                                    {trackingType === "other"
+                                      ? "Log"
+                                      : `${item.sets} sets`}
                                   </span>
                                 </div>
                               </div>
@@ -643,48 +644,61 @@ export function TodayScreen({ profileId }: { profileId: string }) {
                                   )}
                                 </div>
                               </div>
-                              <div className="mt-5 grid grid-cols-3 gap-2">
-                                {[
-                                  ["Sets", String(item.sets)],
-                                  [
-                                    trackingType === "weight_reps"
-                                      ? "Weight"
-                                      : "Mode",
-                                    measure,
-                                  ],
-                                  ["Target", target],
-                                ].map(([label, value]) => (
-                                  <div
-                                    key={label}
-                                    className="rounded-xl bg-black/20 px-2 py-3 text-center"
-                                  >
-                                    <p className="text-[10px] uppercase tracking-wider text-slate-500">
-                                      {label}
-                                    </p>
-                                    <p className="mt-1 truncate text-sm font-semibold">
-                                      {value}
-                                    </p>
+                              {trackingType === "other" ? (
+                                <div className="mt-5 rounded-xl bg-black/20 px-3 py-3 text-center">
+                                  <p className="text-[10px] uppercase tracking-wider text-slate-500">
+                                    Log
+                                  </p>
+                                  <p className="mt-1 text-sm font-semibold">
+                                    Free-text log
+                                  </p>
+                                </div>
+                              ) : (
+                                <>
+                                  <div className="mt-5 grid grid-cols-3 gap-2">
+                                    {[
+                                      ["Sets", String(item.sets)],
+                                      [
+                                        trackingType === "weight_reps"
+                                          ? "Weight"
+                                          : "Mode",
+                                        measure,
+                                      ],
+                                      ["Target", target],
+                                    ].map(([label, value]) => (
+                                      <div
+                                        key={label}
+                                        className="rounded-xl bg-black/20 px-2 py-3 text-center"
+                                      >
+                                        <p className="text-[10px] uppercase tracking-wider text-slate-500">
+                                          {label}
+                                        </p>
+                                        <p className="mt-1 truncate text-sm font-semibold">
+                                          {value}
+                                        </p>
+                                      </div>
+                                    ))}
                                   </div>
-                                ))}
-                              </div>
-                              <div className="mt-4 flex items-center gap-3 rounded-xl border border-(--profile-border) px-3 py-2.5">
-                                <TimerReset
-                                  className="theme-accent-text h-4 w-4"
-                                  aria-hidden="true"
-                                />
-                                <span className="text-xs text-slate-400">
-                                  Rest timer
-                                </span>
-                                <span className="ml-auto font-mono text-sm">
-                                  {Math.floor(item.restSeconds / 60)
-                                    .toString()
-                                    .padStart(2, "0")}
-                                  :
-                                  {(item.restSeconds % 60)
-                                    .toString()
-                                    .padStart(2, "0")}
-                                </span>
-                              </div>
+                                  <div className="mt-4 flex items-center gap-3 rounded-xl border border-(--profile-border) px-3 py-2.5">
+                                    <TimerReset
+                                      className="theme-accent-text h-4 w-4"
+                                      aria-hidden="true"
+                                    />
+                                    <span className="text-xs text-slate-400">
+                                      Rest timer
+                                    </span>
+                                    <span className="ml-auto font-mono text-sm">
+                                      {Math.floor(item.restSeconds / 60)
+                                        .toString()
+                                        .padStart(2, "0")}
+                                      :
+                                      {(item.restSeconds % 60)
+                                        .toString()
+                                        .padStart(2, "0")}
+                                    </span>
+                                  </div>
+                                </>
+                              )}
                               {item.notes && (
                                 <p className="mt-3 text-xs leading-5 text-slate-500">
                                   {item.notes}

@@ -236,10 +236,14 @@ export function ExercisePicker({
     customTrackingTypeOverride ?? suggestedTrackingType;
   const exercises = useMemo(
     () =>
-      Object.values(data.exercises).sort((a, b) =>
-        a.name.localeCompare(b.name),
-      ),
-    [data.exercises],
+      Object.values(data.exercises)
+        .filter(
+          (exercise) =>
+            exercise.source === "builtin" ||
+            exercise.profileId === profileId,
+        )
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    [data.exercises, profileId],
   );
   const preferences = data.exercisePreferences[profileId] ?? {
     favoriteExerciseIds: [],
@@ -330,7 +334,7 @@ export function ExercisePicker({
     setSelectedIds((current) =>
       current.filter((exerciseId) => exerciseId !== exercise.id),
     );
-    repository.deleteExercise(exercise.id);
+    repository.deleteExercise(profileId, exercise.id);
     onDelete?.(exercise.id);
   };
   const toggleCustomSecondaryMuscle = (muscleGroup: MuscleGroup) => {
@@ -346,6 +350,7 @@ export function ExercisePicker({
     }
 
     const exercise = repository.saveExercise(
+      profileId,
       customName,
       customTrackingType,
       customPrimaryMuscle || undefined,

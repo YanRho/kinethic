@@ -13,7 +13,12 @@ import {
   wasExerciseSkippedLastTime,
 } from "./recommendations";
 import { ExerciseLogger } from "./exercise-loggers";
-import { ActionButton, Surface } from "@/components/kinethic-ui";
+import {
+  advanceCompletedOtherExercise,
+  logOtherExerciseEntry,
+  skipCurrentExercise,
+} from "@/lib/kinethic/workout-session-logic";
+import { ActionButton, AppTextarea, Surface } from "@/components/kinethic-ui";
 import {
   formatTimer,
   useElapsedWorkoutSeconds,
@@ -135,6 +140,9 @@ export function WorkoutSessionScreen({
 
   const currentExercise = session.exercises[session.currentExerciseIndex];
   const sessionComplete = !currentExercise;
+  const canSkipCurrentExercise = Boolean(
+    currentExercise && !currentExercise.sets.every((set) => set.completedAt),
+  );
   const previousSessions = Object.values(data.workoutSessions).filter(
     (candidate) =>
       candidate.profileId === profileId &&
@@ -153,8 +161,22 @@ export function WorkoutSessionScreen({
     : false;
 
   const saveSession = (nextSession: WorkoutSession) => {
-    setSession(nextSession);
-    repository.saveWorkoutSession(nextSession);
+    // logOtherExerciseEntry/advanceCompletedOtherExercise/skipCurrentExercise
+    // return the same session reference, unchanged, when the action is a
+    // guarded no-op (e.g. trying to skip an already-completed exercise).
+    // Skip the write entirely rather than persisting an identical session
+    // under a bumped version, which would needlessly risk flagging a
+    // genuinely newer concurrent write as a conflict.
+    if (nextSession === session) {
+      return;
+    }
+
+    const result = repository.saveWorkoutSession(nextSession);
+    // On a version conflict, another tab already persisted newer progress
+    // than this tab knew about — adopt that latest session instead of the
+    // locally-computed one, so a stale action here (e.g. a skip confirmed
+    // after another tab logged the exercise) can never clobber it.
+    setSession(result.session ? normalizeSession(result.session) : null);
   };
 
   const setWorkingWeight = (weight?: number) => {
@@ -201,6 +223,21 @@ export function WorkoutSessionScreen({
     });
   };
 
+  const updateExerciseNotes = (notes: string) => {
+    if (!currentExercise) {
+      return;
+    }
+
+    saveSession({
+      ...session,
+      exercises: session.exercises.map((exercise, index) =>
+        index === session.currentExerciseIndex
+          ? { ...exercise, notes: notes || undefined }
+          : exercise,
+      ),
+    });
+  };
+
   const completeSet = (setNumber: number) => {
     if (!currentExercise) {
       return;
@@ -236,6 +273,22 @@ export function WorkoutSessionScreen({
     });
   };
 
+  const saveOtherLog = (note: string) => {
+    if (!currentExercise) {
+      return;
+    }
+
+    saveSession(logOtherExerciseEntry(session, note));
+  };
+
+  const advanceOtherExercise = () => {
+    if (!currentExercise) {
+      return;
+    }
+
+    saveSession(advanceCompletedOtherExercise(session));
+  };
+
   const adjustRest = (seconds: number) => {
     const currentTarget = session.restEndsAt
       ? new Date(session.restEndsAt).getTime()
@@ -258,20 +311,8 @@ export function WorkoutSessionScreen({
       return;
     }
 
-    const skippedAt = new Date().toISOString();
-    const exercises = session.exercises.map((exercise, index) =>
-      index === session.currentExerciseIndex
-        ? { ...exercise, skippedAt }
-        : exercise,
-    );
-
     setShowSkipConfirmation(false);
-    saveSession({
-      ...session,
-      exercises,
-      currentExerciseIndex: session.currentExerciseIndex + 1,
-      restEndsAt: null,
-    });
+    saveSession(skipCurrentExercise(session));
   };
 
   const finishWorkout = () => {
@@ -360,43 +401,49 @@ export function WorkoutSessionScreen({
                   <span className="theme-accent-surface theme-accent-text rounded-full px-2.5 py-1 text-xs">
                     Active
                   </span>
-                  <ActionButton
-                    tone="ghost"
-                    className="min-h-9 px-2 text-xs font-semibold text-red-200"
-                    onClick={() => setShowSkipConfirmation(true)}
-                  >
-                    Skip
-                  </ActionButton>
+                  {canSkipCurrentExercise && (
+                    <ActionButton
+                      tone="ghost"
+                      className="min-h-9 px-2 text-xs font-semibold text-red-200"
+                      onClick={() => setShowSkipConfirmation(true)}
+                    >
+                      Skip
+                    </ActionButton>
+                  )}
                 </div>
               </div>
 
-              <div className="mt-5 grid grid-cols-3 gap-2">
-                {[
-                  [
-                    "Set",
-                    `${currentExercise.sets.find((set) => !set.completedAt)?.setNumber ?? currentExercise.sets.length}/${currentExercise.sets.length}`,
-                  ],
-                  ["Target", targetText(currentExercise)],
-                  [
-                    "Rest",
-                    `${Math.floor(currentExercise.restSeconds / 60)
-                      .toString()
-                      .padStart(2, "0")}:${(currentExercise.restSeconds % 60)
-                      .toString()
-                      .padStart(2, "0")}`,
-                  ],
-                ].map(([label, value]) => (
-                  <div
-                    key={label}
-                    className="rounded-xl bg-black/20 px-2 py-3 text-center"
-                  >
-                    <p className="text-[10px] uppercase tracking-wider text-slate-500">
-                      {label}
-                    </p>
-                    <p className="mt-1 truncate text-sm font-semibold">{value}</p>
-                  </div>
-                ))}
-              </div>
+              {currentExercise.trackingType !== "other" && (
+                <div className="mt-5 grid grid-cols-3 gap-2">
+                  {[
+                    [
+                      "Set",
+                      `${currentExercise.sets.find((set) => !set.completedAt)?.setNumber ?? currentExercise.sets.length}/${currentExercise.sets.length}`,
+                    ],
+                    ["Target", targetText(currentExercise)],
+                    [
+                      "Rest",
+                      `${Math.floor(currentExercise.restSeconds / 60)
+                        .toString()
+                        .padStart(2, "0")}:${(currentExercise.restSeconds % 60)
+                        .toString()
+                        .padStart(2, "0")}`,
+                    ],
+                  ].map(([label, value]) => (
+                    <div
+                      key={label}
+                      className="rounded-xl bg-black/20 px-2 py-3 text-center"
+                    >
+                      <p className="text-[10px] uppercase tracking-wider text-slate-500">
+                        {label}
+                      </p>
+                      <p className="mt-1 truncate text-sm font-semibold">
+                        {value}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
 
               {skippedLastTime && (
                 <div className="mt-5 rounded-2xl border border-amber-300/25 bg-amber-300/8 p-4">
@@ -431,17 +478,28 @@ export function WorkoutSessionScreen({
               )}
 
               <ExerciseLogger
+                key={currentExercise.id}
                 exercise={currentExercise}
                 restSeconds={restSeconds}
                 onUpdateSet={updateSessionSet}
                 onCompleteSet={completeSet}
                 onWorkingWeightChange={setWorkingWeight}
+                onSaveLog={saveOtherLog}
+                onAdvance={advanceOtherExercise}
               />
 
-              {currentExercise.notes && (
-                <p className="mt-5 text-sm leading-6 text-slate-400">
-                  {currentExercise.notes}
-                </p>
+              {currentExercise.trackingType !== "other" && (
+                <label className="field mt-5 text-sm">
+                  <span>Notes</span>
+                  <AppTextarea
+                    rows={2}
+                    value={currentExercise.notes ?? ""}
+                    onChange={(event) =>
+                      updateExerciseNotes(event.target.value)
+                    }
+                    placeholder="How did this feel today?"
+                  />
+                </label>
               )}
             </Surface>
           )
@@ -485,7 +543,7 @@ export function WorkoutSessionScreen({
       </Dialog>
 
       <AlertDialog
-        open={showSkipConfirmation && Boolean(currentExercise)}
+        open={showSkipConfirmation && canSkipCurrentExercise}
         onOpenChange={setShowSkipConfirmation}
       >
         <AlertDialogContent className="w-[calc(100%-2rem)] gap-5 border border-(--profile-border) bg-(--profile-panel) p-5 shadow-2xl shadow-black/50">

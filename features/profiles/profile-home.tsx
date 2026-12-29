@@ -155,7 +155,7 @@ export function ProfileHome({
                   <div className="max-w-2xl">
                     <div className="inline-flex items-center gap-2 rounded-full border border-cyan-300/20 bg-cyan-300/8 px-3 py-1.5 text-xs font-semibold text-cyan-200">
                       <LockKeyhole className="h-3.5 w-3.5" aria-hidden="true" />
-                      Private by design · stored on your device
+                      Stored locally · no cloud upload
                     </div>
                     <h1 className="font-heading mt-6 text-4xl leading-[1.02] font-semibold tracking-[-0.04em] text-balance sm:text-6xl lg:text-7xl">
                       Train with intent.
@@ -198,6 +198,10 @@ export function ProfileHome({
                         </span>
                       ))}
                     </div>
+                    <p className="mt-4 max-w-md text-xs leading-5 text-slate-600">
+                      Profiles are stored in this browser only. Anyone who
+                      uses this browser can open, edit, or delete them.
+                    </p>
                   </div>
 
                   <div className="relative mx-auto w-full max-w-xl lg:mx-0">
